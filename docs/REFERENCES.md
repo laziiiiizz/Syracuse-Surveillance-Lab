@@ -30,4 +30,5 @@ still to be checked.
 | Claim | Source |
 |---|---|
 | Fastest reported airliner ground speed about 825 mph (369 m/s), British Airways, Feb 2020, jet-stream tailwind. No official records exist for commercial ground speed. | [Flightradar24](https://www.flightradar24.com/blog/flight-tracking-news/special-event/british-airways-sets-new-transatlantic-speed-record/), [Popular Science](https://www.popsci.com/plane-air-ground-speed/) |
+| ADS-B Out position accuracy must be better than 0.05 NM (92.6 m), 95% certainty (NACp 8), 14 CFR 91.227(c)(1)(i). A time-limited FAA exemption (No. 12555) existed from 2020; current status not verified. | [eCFR 91.227](https://www.ecfr.gov/current/title-14/chapter-I/subchapter-F/part-91/subpart-C/section-91.227), [FAA AC 20-165B context](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC%2020-165A.pdf) |
 | An American Airlines flight at about 840 mph (376 m/s), Feb 2024. | Not verified (headline only): [Dallas News](https://dallasnews.com/business/airlines/2024/02/20/american-airlines-flight-reaches-840-mph-and-possible-world-record) |

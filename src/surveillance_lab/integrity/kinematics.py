@@ -11,6 +11,13 @@ import math
 # Military aircraft can be faster, so a flag means "check this", not "this is false".
 MAX_GROUND_SPEED_MPS = 400.0
 
+# 14 CFR 91.227 requires ADS-B position accuracy better than 0.05 NM (92.6 m) with 95%
+# certainty (NACp 8). Two reports can each be off by that much, so a step between them may be
+# up to 2 x 92.6 m longer than the speed limit alone allows. Without this, reports that arrive
+# a fraction of a second apart turn normal position error into impossible-looking speeds
+# (seen on real KSYR data, 2026-11-14 15Z: 4 false flags, all with gaps under 0.7 s).
+POSITION_ERROR_M = 92.6
+
 EARTH_RADIUS_M = 6_371_000.0
 
 
@@ -26,9 +33,11 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def implausible_jumps(
     track: list[tuple[float, float, float]],
     max_speed_mps: float = MAX_GROUND_SPEED_MPS,
+    position_error_m: float = POSITION_ERROR_M,
 ) -> list[dict]:
-    """Reports in `track` (time, lat, lon) that imply a speed above `max_speed_mps`.
+    """Reports in `track` (time, lat, lon) that moved further than any aircraft could.
 
+    The allowed step is max_speed_mps x time gap, plus the position error of both reports.
     Each report is compared with the previous report that had a different time. Reports with
     the same timestamp cannot give a speed and are skipped.
     """
@@ -37,10 +46,11 @@ def implausible_jumps(
     previous = None
     for time, lat, lon in ordered:
         if previous is not None and time > previous[0]:
+            gap = time - previous[0]
             meters = distance_m(previous[1], previous[2], lat, lon)
-            speed = meters / (time - previous[0])
-            if speed > max_speed_mps:
-                jumps.append({"time": time, "lat": lat, "lon": lon, "speed_mps": speed})
+            allowed = max_speed_mps * gap + 2 * position_error_m
+            if meters > allowed:
+                jumps.append({"time": time, "lat": lat, "lon": lon, "speed_mps": meters / gap})
         if previous is None or time > previous[0]:
             previous = (time, lat, lon)
     return jumps
