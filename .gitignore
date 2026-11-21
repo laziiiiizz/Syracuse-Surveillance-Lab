@@ -1,8 +1,17 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# OpenSky data: never published (see docs/OPENSKY-RULES.md)
 data/
 cache/
 *.parquet
+*.csv
+*.feather
+*.pkl
+
+# Credentials
 .env
 settings.conf
