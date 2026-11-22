@@ -1,33 +1,35 @@
-"""Physics checks on one aircraft's reported positions.
-
-An ADS-B position is what the aircraft says about itself. A report that would need the
-aircraft to move faster than any aircraft can is a sign of a fault or a false report.
-"""
+"""Physics checks on one aircraft's reported ADS-B positions."""
 
 import math
 
-# Fastest reported airliner ground speed is about 825 mph (369 m/s), British Airways,
-# February 2020, with a jet-stream tailwind (docs/REFERENCES.md). 400 m/s leaves a margin.
-# Military aircraft can be faster, so a flag means "check this", not "this is false".
+# Fastest reported airliner ground speed: ~369 m/s (BA, Feb 2020). See docs/REFERENCES.md.
 MAX_GROUND_SPEED_MPS = 400.0
 
-# 14 CFR 91.227 requires ADS-B position accuracy better than 0.05 NM (92.6 m) with 95%
-# certainty (NACp 8). Two reports can each be off by that much, so a step between them may be
-# up to 2 x 92.6 m longer than the speed limit alone allows. Without this, reports that arrive
-# a fraction of a second apart turn normal position error into impossible-looking speeds
-# (seen on real KSYR data, 2026-11-14 15Z: 4 false flags, all with gaps under 0.7 s).
+# 14 CFR 91.227: ADS-B position accuracy better than 0.05 NM (92.6 m), 95%.
 POSITION_ERROR_M = 92.6
+
+# Flags in a row before the track is taken to have really moved.
+ACCEPT_AFTER_FLAGS = 3
 
 EARTH_RADIUS_M = 6_371_000.0
 
 
 def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance in metres (haversine formula)."""
+    """Great-circle distance in metres (haversine)."""
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     dphi = phi2 - phi1
     dlambda = math.radians(lon2 - lon1)
     a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
+
+
+def moved(lat: float, lon: float, distance: float, bearing_deg: float) -> tuple[float, float]:
+    """Point `distance` metres from (lat, lon) along a great circle at `bearing_deg` from north."""
+    phi, lam = math.radians(lat), math.radians(lon)
+    theta, delta = math.radians(bearing_deg), distance / EARTH_RADIUS_M
+    phi2 = math.asin(math.sin(phi) * math.cos(delta) + math.cos(phi) * math.sin(delta) * math.cos(theta))
+    lam2 = lam + math.atan2(math.sin(theta) * math.sin(delta) * math.cos(phi), math.cos(delta) - math.sin(phi) * math.sin(phi2))
+    return math.degrees(phi2), math.degrees(lam2)
 
 
 def implausible_jumps(
@@ -37,20 +39,70 @@ def implausible_jumps(
 ) -> list[dict]:
     """Reports in `track` (time, lat, lon) that moved further than any aircraft could.
 
-    The allowed step is max_speed_mps x time gap, plus the position error of both reports.
-    Each report is compared with the previous report that had a different time. Reports with
-    the same timestamp cannot give a speed and are skipped.
+    Allowed step = max_speed_mps x gap + 2 x position_error_m, measured from the last trusted
+    report, so one bad report is flagged once. Look-back: if a report fails against the last
+    trusted report but passes against the one before, the next report decides which one is bad
+    (a longer gap alone allows more distance, so passing against an older report is not proof).
     """
-    ordered = sorted(track)
+
+    def plausible(a, b) -> bool:
+        gap = b[0] - a[0]
+        return distance_m(a[1], a[2], b[1], b[2]) <= max_speed_mps * gap + 2 * position_error_m
+
+    def jump(a, b) -> dict:
+        return {"time": b[0], "lat": b[1], "lon": b[2], "speed_mps": distance_m(a[1], a[2], b[1], b[2]) / (b[0] - a[0])}
+
     jumps = []
-    previous = None
-    for time, lat, lon in ordered:
-        if previous is not None and time > previous[0]:
-            gap = time - previous[0]
-            meters = distance_m(previous[1], previous[2], lat, lon)
-            allowed = max_speed_mps * gap + 2 * position_error_m
-            if meters > allowed:
-                jumps.append({"time": time, "lat": lat, "lon": lon, "speed_mps": meters / gap})
-        if previous is None or time > previous[0]:
-            previous = (time, lat, lon)
-    return jumps
+    trusted = before = pending = None
+    flags_in_a_row = 0
+    for report in sorted(track):
+        if trusted is None:
+            trusted = report
+            continue
+        if pending is not None:
+            earlier, suspect, candidate = pending
+            pending = None
+            if report[0] > candidate[0] and plausible(candidate, report):
+                jumps.append(jump(earlier, suspect))
+                before, trusted = earlier, candidate
+            else:
+                jumps.append(jump(suspect, candidate))
+                flags_in_a_row = 1
+        if report[0] <= trusted[0]:
+            continue
+
+        if plausible(trusted, report):
+            before, trusted, flags_in_a_row = trusted, report, 0
+        elif flags_in_a_row == 0 and before is not None and plausible(before, report):
+            pending = (before, trusted, report)
+        else:
+            jumps.append(jump(trusted, report))
+            flags_in_a_row += 1
+            if flags_in_a_row >= ACCEPT_AFTER_FLAGS:
+                before, trusted, flags_in_a_row = trusted, report, 0
+    if pending is not None:
+        jumps.append(jump(pending[1], pending[2]))
+    return sorted(jumps, key=lambda row: row["time"])
+
+
+def stale_position(previous, flagged, following, max_speed_mps: float = MAX_GROUND_SPEED_MPS, position_error_m: float = POSITION_ERROR_M) -> bool:
+    """True if `flagged` looks like an old position under a new time, not a wrong position.
+
+    Reports are (time s, lat, lon). The track that skips the flagged report is plausible, the step
+    out of it is not, and the flagged position lies on the track between its neighbours but was
+    reached too slowly: the aircraft was there earlier (wide box 2026-11-19 20Z: 7 of 18 jump flags).
+    """
+    def step(a, b):
+        return distance_m(a[1], a[2], b[1], b[2]), b[0] - a[0]
+
+    skip_m, skip_s = step(previous, following)
+    into_m, into_s = step(previous, flagged)
+    out_m, out_s = step(flagged, following)
+    if skip_s <= 0 or into_s <= 0 or out_s <= 0:
+        return False
+    slack = 2 * position_error_m
+    skip_ok = skip_m <= max_speed_mps * skip_s + slack
+    out_bad = out_m > max_speed_mps * out_s + slack
+    on_track = into_m + out_m <= skip_m + slack
+    too_slow = into_m / into_s < skip_m / skip_s
+    return skip_ok and out_bad and on_track and too_slow

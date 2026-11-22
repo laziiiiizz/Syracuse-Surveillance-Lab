@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Surveillance analysis on OpenSky data around Syracuse (KSYR): MLAT network design and ADS-B integrity checks."
 requires-python = ">=3.12"
 dependencies = [
+    "imagecodecs>=2026.11.11",
+    "numpy>=2.5.5",
     "pyopensky>=2.18",
+    "tifffile>=2026.11.16",
 ]
 
 [dependency-groups]

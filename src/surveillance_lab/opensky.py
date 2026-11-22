@@ -38,6 +38,14 @@ class Box:
 # About +-0.5 degrees around Syracuse Hancock International (KSYR, 43.111 N, 76.106 W).
 KSYR_BOX = Box(lat_min=42.6, lat_max=43.6, lon_min=-76.6, lon_max=-75.6)
 
+# About +-2 degrees around KSYR, wide enough for receiver footprints to end inside it.
+KSYR_WIDE_BOX = Box(lat_min=41.1, lat_max=45.1, lon_min=-78.1, lon_max=-74.1)
+
+
+def near_edge(lat: float, lon: float, box: Box, margin_deg: float) -> bool:
+    """True within `margin_deg` of the box edge, where training data is cut off by the box."""
+    return min(lat - box.lat_min, box.lat_max - lat, lon - box.lon_min, box.lon_max - lon) < margin_deg
+
 
 def hour_of(moment: datetime) -> int:
     """Unix time of the start of the hour that contains `moment`."""
@@ -75,3 +83,10 @@ def build_query(
     if limit is not None:
         sql += f"\nLIMIT {int(limit)}"
     return sql
+
+
+def build_count_query(table: str, by: list[str], start: datetime, hours: int, box: Box | None = None) -> str:
+    """Row counts per group, counted on the server: same rules as build_query, much smaller download."""
+    plain = build_query(table, by, start, hours, box)
+    columns = ", ".join(by)
+    return plain.replace(f"SELECT {columns}", f"SELECT {columns}, count(*) AS n", 1) + f"\nGROUP BY {columns}"
