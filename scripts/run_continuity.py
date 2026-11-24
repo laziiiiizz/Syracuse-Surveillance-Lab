@@ -3,7 +3,7 @@
     uv run python scripts/run_continuity.py 2026-11-19T20 2026-11-12T03 --wide
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from run_footprint import BOX, HOURS, reports
 
@@ -12,7 +12,7 @@ from surveillance_lab.integrity.continuity import unexplained_track_ends
 
 def main() -> None:
     for hour_text in HOURS:
-        start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc).timestamp()
+        start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=UTC).timestamp()
         frame = reports(hour_text)
         found = []
         for icao, group in frame.groupby("icao24"):

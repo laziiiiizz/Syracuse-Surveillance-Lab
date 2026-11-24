@@ -9,7 +9,7 @@ import pandas as pd
 
 cache, target = sys.argv[1], sys.argv[2]
 frame = pd.read_csv(cache)
-air = frame[(frame["onground"] == False) & frame["baroaltitude"].notna() & frame["geoaltitude"].notna()]  # noqa: E712
+air = frame[(frame["onground"] == False) & frame["baroaltitude"].notna() & frame["geoaltitude"].notna()]
 air = air.assign(offset=air["geoaltitude"] - air["baroaltitude"], band=(air["baroaltitude"] // 500) * 500)
 
 mine = air[air["icao24"] == target].groupby("band")["offset"].median().rename("target")

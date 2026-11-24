@@ -1,6 +1,7 @@
 """Time gap and distance behind each flagged jump in a cached hour (no new download)."""
 
 import sys
+from itertools import pairwise
 
 import pandas as pd
 
@@ -15,7 +16,7 @@ reports = frame.dropna(subset=["lat", "lon", "lastposupdate"]).drop_duplicates(s
 for icao24 in aircraft:
     track = reports[reports["icao24"] == icao24].sort_values("lastposupdate")
     rows = list(zip(track["lastposupdate"], track["lat"], track["lon"]))
-    for (t0, la0, lo0), (t1, la1, lo1) in zip(rows, rows[1:]):
+    for (t0, la0, lo0), (t1, la1, lo1) in pairwise(rows):
         gap = t1 - t0
         meters = distance_m(la0, lo0, la1, lo1)
         if gap > 0 and meters / gap > 400:

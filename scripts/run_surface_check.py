@@ -5,11 +5,10 @@
 Raw counts per aircraft come from position_data4, counted on the server (one hour per query).
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 from pyopensky.trino import Trino
-
 from run_footprint import BOX, DATA, HOURS, reports
 
 from surveillance_lab.opensky import build_count_query
@@ -19,7 +18,7 @@ def surface_counts(hour_text: str) -> pd.DataFrame:
     cache = DATA / f"surface_counts_{hour_text.replace('-', '')}.csv"
     if cache.exists():
         return pd.read_csv(cache)
-    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=UTC)
     frame = Trino().query(build_count_query("position_data4", ["icao24", "surface"], start, hours=1, box=BOX), cached=False)
     frame.to_csv(cache, index=False)
     return frame

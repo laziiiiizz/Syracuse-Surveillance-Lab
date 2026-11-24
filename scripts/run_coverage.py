@@ -4,7 +4,7 @@
 """
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -34,10 +34,10 @@ def load_hour(start: datetime, wide: bool = False) -> pd.DataFrame:
 
 
 def main(hour_text: str) -> None:
-    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=UTC)
     frame = load_hour(start, wide="--wide" in sys.argv)
     reports = frame.dropna(subset=["lastposupdate"]).drop_duplicates(subset=["icao24", "lastposupdate"])
-    reports = reports[reports["onground"] == False]  # noqa: E712
+    reports = reports[reports["onground"] == False]
     pairs = list(zip(reports["baroaltitude"], reports["serials"].map(lambda v: len(serial_list(v)))))
 
     all_serials = set()

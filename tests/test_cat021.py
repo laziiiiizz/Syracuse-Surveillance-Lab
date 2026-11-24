@@ -33,3 +33,9 @@ def test_wrong_category_or_length_is_refused():
         decode_block(b"\x30" + EXPECTED[1:])
     with pytest.raises(ValueError):
         decode_block(EXPECTED[:-1])
+
+
+def test_source_codes_are_read_from_their_own_octets():
+    report = dict(REPORT, sac=25, sic=201)
+    decoded = decode_block(encode_block([report]))[0]
+    assert (decoded["sac"], decoded["sic"]) == (25, 201)

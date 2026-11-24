@@ -1,7 +1,7 @@
 """Step 1b probe: how many receivers and aircraft cover the Syracuse box in one hour,
 and is there a table with receiver locations? Small, hour-filtered queries only."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 from pyopensky.trino import Trino
@@ -12,7 +12,7 @@ trino = Trino()
 print("=== SHOW TABLES")
 print(trino.query("SHOW TABLES", cached=False).to_string())
 
-hour = int(datetime(2026, 11, 14, 15, tzinfo=timezone.utc).timestamp())
+hour = int(datetime(2026, 11, 14, 15, tzinfo=UTC).timestamp())
 box = "lat BETWEEN 42.6 AND 43.6 AND lon BETWEEN -76.6 AND -75.6"
 
 print("\n=== aircraft and receivers in the KSYR box, one hour")

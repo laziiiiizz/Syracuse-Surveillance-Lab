@@ -30,7 +30,7 @@ rows = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 200_
 REPAIR = "--repair" in sys.argv
 
 sensors = pd.read_csv(SET / "set_5_sensors.csv").set_index("serial")
-good = sensors[sensors["good"] == True]  # noqa: E712
+good = sensors[sensors["good"] == True]
 positions = {serial: (r.latitude, r.longitude, r.height) for serial, r in good.iterrows()}
 points = {serial: np.array(ecef(*p)) for serial, p in positions.items()}
 

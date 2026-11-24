@@ -18,3 +18,16 @@ def test_many_aircraft_flagged_at_the_same_moment_is_a_data_path_event():
 def test_one_aircraft_with_many_flags_is_not_common_mode():
     flags = [("a1", 100.0 + i * 0.1) for i in range(10)]
     assert split_common_mode(flags) == (flags, [])
+
+
+def test_five_aircraft_one_whole_second_apart_are_still_one_event():
+    # OpenSky times are whole seconds, so flags 1.0 s apart belong to the same gap.
+    flags = [("a1", 100.0), ("a2", 100.0), ("a3", 100.0), ("a4", 101.0), ("a5", 101.0)]
+    aircraft, common = split_common_mode(flags)
+    assert aircraft == []
+    assert sorted(common) == sorted(flags)
+
+
+def test_four_aircraft_are_not_enough_for_a_data_path_event():
+    flags = [("a1", 100.0), ("a2", 100.0), ("a3", 100.0), ("a4", 101.0)]
+    assert split_common_mode(flags) == (flags, [])

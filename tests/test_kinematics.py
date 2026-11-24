@@ -1,6 +1,13 @@
 import pytest
 
-from surveillance_lab.integrity.kinematics import MAX_GROUND_SPEED_MPS, distance_m, implausible_jumps, moved, stale_position
+from surveillance_lab.integrity.kinematics import (
+    MAX_GROUND_SPEED_MPS,
+    distance_m,
+    implausible_jumps,
+    moved,
+    stale_position,
+    sustained_jumps,
+)
 
 
 def test_distance_one_degree_of_latitude_is_about_111_km():
@@ -18,6 +25,9 @@ def test_position_jump_faster_than_any_aircraft_is_flagged():
     jumps = implausible_jumps(track)
     assert [jump["time"] for jump in jumps] == [2, 3]
     assert jumps[0]["speed_mps"] > MAX_GROUND_SPEED_MPS
+    # 0.49793 degrees of latitude in one second, at 111,195 m per degree on a 6,371 km sphere.
+    assert jumps[0]["speed_mps"] == pytest.approx(0.49793 * 111_195, rel=1e-4)
+    assert (jumps[0]["lat"], jumps[0]["lon"]) == (43.5, -76.1)
 
 
 def test_short_gap_with_normal_position_error_is_not_a_jump():
@@ -55,6 +65,16 @@ def test_small_error_that_slipped_through_is_blamed_not_the_next_good_report():
     track = straight_track(20)
     time, lat, lon = track[10]
     track[10] = (time, lat - 500 / 111_195, lon)
+    assert [jump["time"] for jump in implausible_jumps(track)] == [10.0]
+
+
+def test_near_limit_bad_report_is_blamed_not_the_good_report_before_it():
+    # 450 m off: too far from the report 1 s before (allowance 585 m from where it should be),
+    # close enough to the one 2 s before, and the next report fits it too. Only the distance from
+    # the straight track tells which report is wrong.
+    track = straight_track(20)
+    time, lat, lon = track[10]
+    track[10] = (time, lat + 450 / 111_195, lon)
     assert [jump["time"] for jump in implausible_jumps(track)] == [10.0]
 
 
@@ -116,3 +136,80 @@ def test_planted_far_position_is_not_called_stale():
 
 def test_normal_steps_are_not_stale():
     assert stale_position(track_point(0, 0), track_point(1, 220), track_point(2, 440)) is False
+
+
+def test_stale_position_a_little_off_the_line_is_still_on_the_track():
+    # 74 m longer than the straight path: inside the 185 m two-report position error.
+    previous = (0.0, 43.0, -76.0)
+    lat, lon = moved(43.0, -76.0, 3_000, 0)
+    flagged = (58.0, *moved(lat, lon, 600, 90))
+    following = (60.0, *moved(43.0, -76.0, 15_000, 0))
+    assert stale_position(previous, flagged, following) is True
+
+
+def test_report_far_off_the_line_is_not_on_the_track():
+    previous = (0.0, 43.0, -76.0)
+    lat, lon = moved(43.0, -76.0, 3_000, 0)
+    flagged = (58.0, *moved(lat, lon, 1_500, 90))
+    following = (60.0, *moved(43.0, -76.0, 15_000, 0))
+    assert stale_position(previous, flagged, following) is False
+
+
+def test_near_limit_bad_report_on_an_east_bound_track_is_blamed_correctly():
+    # Same case as above flying east, so the straight-track check has to follow longitude too.
+    # 230 m/s east at 43 N is 0.002828 degrees of longitude per second; the bad report is 450 m
+    # ahead along the track (0.005534 degrees), as in the north-bound case. 450 m to the side
+    # would be only 505 m from the report before and pass as real.
+    track = [(float(t), 43.0, -76.1 + t * 0.002828) for t in range(20)]
+    time, lat, lon = track[10]
+    track[10] = (time, lat, lon + 0.005534)
+    assert [jump["time"] for jump in implausible_jumps(track)] == [10.0]
+
+
+def test_jump_speed_uses_the_real_time_between_reports():
+    # 5 km in half a second is 10,000 m/s; a two-second gap would be 2,500 m/s.
+    start = (0.0, 43.0, -76.1)
+    jump = (0.5, *moved(43.0, -76.1, 5_000, 0))
+    assert implausible_jumps([start, jump])[0]["speed_mps"] == pytest.approx(10_000, rel=1e-3)
+
+
+def test_steady_overspeed_at_two_reports_a_second_is_caught_over_ten_seconds():
+    # 300 m every half second is 600 m/s: each step fits 400 m/s * 0.5 s + 185 m = 385 m,
+    # but over 10 s the track covers 6,000 m, over 400 m/s * 10 s + 185 m = 4,185 m.
+    track = [(t * 0.5, *moved(43.0, -76.0, 300.0 * t, 90)) for t in range(41)]
+    assert implausible_jumps(track) == []
+    flags = sustained_jumps(track)
+    assert flags and flags[0]["time"] == 10.0
+    assert flags[0]["speed_mps"] == pytest.approx(600.0, rel=1e-3)
+
+
+def test_fast_airliner_is_not_a_sustained_jump():
+    # 300 m/s, a fast airliner with a strong tailwind.
+    track = [(t * 0.5, *moved(43.0, -76.0, 150.0 * t, 90)) for t in range(41)]
+    assert sustained_jumps(track) == []
+
+
+def test_one_bad_position_does_not_make_later_reports_a_sustained_jump():
+    track = straight_track(30)
+    time, lat, lon = track[8]
+    track[8] = (time, lat + 0.05, lon)
+    assert [jump["time"] for jump in implausible_jumps(track)] == [8.0]
+    assert sustained_jumps(track) == []
+
+
+def test_sustained_jump_is_found_on_a_clock_that_does_not_start_at_zero():
+    track = [(1_000.0 + t * 0.5, *moved(43.0, -76.0, 300.0 * t, 90)) for t in range(41)]
+    flags = sustained_jumps(track)
+    assert flags and flags[0]["time"] == 1_010.0
+    assert flags[0]["speed_mps"] == pytest.approx(600.0, rel=1e-3)
+
+
+def test_sustained_jump_allows_two_position_errors_over_the_window():
+    # 400 m/s * 10 s + 2 * 92.6 m = 4,185.2 m: a steady 415 m/s (4,150 m in 10 s) passes,
+    # 422 m/s (4,220 m) does not. Reports every 0.5 s so that no single step fails the jump check.
+    def steady(speed):
+        return [(1_000.0 + t * 0.5, *moved(43.0, -76.0, t * 0.5 * speed, 90)) for t in range(21)]
+
+    assert implausible_jumps(steady(422.0)) == []
+    assert sustained_jumps(steady(415.0)) == []
+    assert [f["time"] for f in sustained_jumps(steady(422.0))] == [1_010.0]

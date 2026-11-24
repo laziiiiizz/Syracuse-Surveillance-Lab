@@ -22,7 +22,7 @@ SET = Path(__file__).resolve().parent.parent / "data" / "locards" / "subset_5"
 rows = int(sys.argv[1]) if len(sys.argv) > 1 else 200_000
 
 sensors = pd.read_csv(SET / "set_5_sensors.csv").set_index("serial")
-good = sensors[sensors["good"] == True]  # noqa: E712
+good = sensors[sensors["good"] == True]
 points = {serial: np.array(ecef(r.latitude, r.longitude, r.height)) for serial, r in good.iterrows()}
 data = pd.read_csv(SET / "set_5.csv", nrows=rows).dropna(subset=["latitude", "longitude", "geoAltitude"])
 
@@ -61,7 +61,7 @@ for sensor, values in sorted(samples.items(), key=lambda kv: -len(bad_windows(kv
     seconds = [d for _, d in bad if abs(d) >= 0.5 and abs(d - round(d)) < 1e-3]
     whole += len(seconds)
     longest = run = 1
-    for (a, _), (b, _) in zip(bad, bad[1:]):
+    for (a, _), (b, _) in itertools.pairwise(bad):
         run = run + 1 if b - a == WINDOW_S else 1
         longest = max(longest, run)
     shown = sorted({round(d, 3) for _, d in bad})[:5]

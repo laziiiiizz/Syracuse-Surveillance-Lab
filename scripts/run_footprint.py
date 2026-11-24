@@ -38,7 +38,7 @@ def reports(hour_text: str) -> pd.DataFrame:
     frame = frame.drop_duplicates(subset=["icao24", "lastposupdate"])
     if FRESH_ONLY:
         frame = frame[[is_fresh(t, c, p) for t, c, p in zip(frame["time"], frame["lastcontact"], frame["lastposupdate"])]]
-    return frame[frame["onground"] == False].assign(serials=lambda f: f["serials"].map(serial_list))  # noqa: E712
+    return frame[frame["onground"] == False].assign(serials=lambda f: f["serials"].map(serial_list))
 
 
 def rows(frame: pd.DataFrame):
@@ -52,7 +52,7 @@ def main() -> None:
     test = test.assign(verdict=[verdict(row, footprints) for row in rows(test)])
 
     judged = test[test["verdict"].notna()]
-    flagged = judged[judged["verdict"] == True]  # noqa: E712
+    flagged = judged[judged["verdict"] == True]
     print(f"train {train_hours}, test {test_hour}")
     print(f"receivers learned {len(footprints)}, test reports {len(test)}, judged {len(judged)}, flagged {len(flagged)}")
     if len(flagged):

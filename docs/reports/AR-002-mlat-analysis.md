@@ -19,7 +19,8 @@ timestamps; and how many sensors, with what timing, would a dedicated KSYR netwo
    reaches a median error of 50 m with 5+ receivers (p90 243 m).
 3. A placement study for KSYR shows diminishing returns beyond 6 sensors; meeting 7.5 m (ED-117)
    at the worst surface/approach point needs about 6-8 ns timing, about 20-25x better than the
-   community receivers measured here.
+   community receivers measured here. Over real terrain and with any one sensor failed, the need
+   is 10-12 sensors (6+ on every target) and reference-transmitter synchronisation.
 
 ## 2. Community coverage near KSYR
 
@@ -94,6 +95,11 @@ receiver counts, share flagged):
 | 1,000 m | 0.76% | 29.95% | 90.72% | 98.83% |
 | 1,500 m | 0.62% | 6.03% | 83.86% | 97.77% |
 
+The 500 m limit was picked from this table, so the same rows cannot also show it works. The sweep
+was run again on 1,200,000 rows, whose evaluation half (rows 600,000-1,200,000) played no part in
+the choice: at 500 m, 1.30% of real claims flagged and 66.6% / 95.8% / 99.5% of claims moved
+1 / 5 / 25 km found, against 1.17% and 69.7% / 96.4% / 99.6% above. The limit holds on unseen data.
+
 The default limit is now 500 m. Above it the false flags fall only slowly (0.6-0.9%). That tail
 is not timing noise: of 77 real claims above 1,000 m, 48 belong to 4 aircraft in the same
 55-second window, with residuals up to about 96,000 km (0.3 s). Each sensor's implied emission
@@ -121,6 +127,78 @@ timestamp and payload and state that a small number of falsely grouped measureme
 noise; with position reports twice per second, a reception from a neighbouring transmission
 would sit a few hundred milliseconds off. Our offsets (250-590 ms) fit that, but are not clean
 0.5 s multiples, so false grouping is the likely cause, not a proven one.
+
+### Slow drift instead of a jump
+
+A careful spoofer bends the track a few degrees instead of moving it. Baege et al. report that a
+TDOA check caught simulated GNSS drift far less often (47.95%) than injected messages (81-97%).
+`scripts/planted_drift.py` plants this on real tracks: from its first evaluation report on, each of
+300 LocaRDS tracks (1.2 M rows, median speed 221 m/s) claims a course turned 5, 10 or 20 degrees
+at its own speed (`integrity/drift.py`; the gap is 2 v t sin(turn / 2)). Every report is checked
+on its own, limit 500 m, leave-one-out and 36 screened sensors as above.
+
+| Time since drift start | 0-10 s | 10-30 s | 30-60 s | 60-120 s | 120-600 s |
+|---|---|---|---|---|---|
+| Real claims flagged | 0.4% | 0.4% | 0.3% | 0.8% | 0.7% |
+| 5 deg (median gap) | 0.5% (88 m) | 12.1% (367 m) | 49.4% (838 m) | 78.0% (1,665 m) | 94.1% (4,295 m) |
+| 10 deg | 2.2% (176 m) | 43.8% (734 m) | 78.0% (1,674 m) | 93.5% (3,328 m) | 98.3% (8,581 m) |
+| 20 deg | 16.5% (351 m) | 73.5% (1,462 m) | 92.6% (3,335 m) | 97.3% (6,630 m) | 99.6% (17,097 m) |
+
+What decides detection is the size of the gap, not the angle: about half the reports are flagged
+once the gap is near 800 m, whatever the turn. A 5-degree drift is invisible for the first 10 s
+and caught in half its reports after 30-60 s. Averaged over a drift episode, the catch rate only
+says how long the episode lasted (here 80-95% over up to 10 minutes; the first 30 s alone would
+look far worse), which is why a single drift percentage, ours or Baege's, should not be compared
+without the time window. Turning the per-report flags into a track alarm (several misfits in a row)
+is the next step.
+
+### From report flags to a track alarm
+
+A single misfit is a poor alarm: on the same 300 tracks, 82 real tracks misfit at least once
+within 10 minutes. Strohmeier et al. alarm only when the error persists (500 m over 15 messages)
+and saw no false positives on 1,341 real flights. `integrity/persistence.py` raises an alarm after
+N misfits in a row; a report that fits restarts the count, and a report without a verdict is
+skipped. Same verdicts as above, plus a plain 5 km jump from the drift start:
+
+| Misfits in a row | Real tracks alarmed (false) | 5 deg drift caught, median time | 20 deg drift | 5 km jump |
+|---|---|---|---|---|
+| 1 | 82 / 235 (34.9%) | 98.7%, 43 s | 99.1%, 16 s | 99.1%, 2 s |
+| 3 | 10 / 235 (4.3%) | 96.6%, 67 s | 97.9%, 26 s | 97.0%, 7 s |
+| 5 | 5 / 235 (2.1%) | 90.2%, 76 s | 94.5%, 32 s | 93.2%, 12 s |
+| 15 | 0 / 235 (0.0%) | 80.9%, 118 s | 86.0%, 57 s | 83.4%, 35 s |
+
+The persistence window buys false alarms with time: at 15 in a row no real track alarmed, but a
+5 km jump took 35 s instead of 2 s, and 1 in 6 attacked tracks never produced 15 misfits in a row
+(gaps with too few receivers and occasional fitting reports reset the run). The choice depends on
+the job: a controller display can afford a short "suspect" label after 3, an automatic alert
+needs the long window. 65 of the 300 tracks (22%) never had 3 screened receivers at once; those
+aircraft cannot be checked at all and must be reported as unknown, not as fine.
+
+### Which receiver spoiled the fix?
+
+A late timestamp (multipath, a clock in a bad state) pulls an MLAT fix off, and least squares
+spreads the error over every receiver: with 5 receivers and one 3 microseconds late, the fix
+residual was only 315 m, under the 500 m claim limit. `mlat/bad_receiver.py` solves again with
+each receiver left out once and names a receiver only when the fix residual is above 100 m and
+leaving it out fits at least 3 times better than leaving out any other; otherwise it names nobody.
+`scripts/planted_bad_receiver.py 1200000 5000`, 5,000 LocaRDS fixes with 5+ screened receivers,
+solver started at the mean receiver position:
+
+| One receiver made late by | Named right | Named wrong | Named nobody |
+|---|---|---|---|
+| 1 microsecond (300 m) | 43.3% | 2.4% | 54.3% |
+| 3 microseconds (900 m) | 70.2% | 2.7% | 27.1% |
+| 10 microseconds (3 km) | 77.8% | 2.6% | 19.6% |
+
+Even a 3 km error goes unnamed in a fifth of the fixes. Splitting 2,000 of the 10-microsecond
+cases by receiver count shows why: 30% missed with 5 receivers (352 / 1,178), 10% with 6
+(53 / 542), 4% with 7 (7 / 182). With 5, leaving one out leaves 4, one measurement more than the
+minimum, and another receiver's removal often fits just as well. Naming a faulty sensor needs
+6 or more receivers on the target; that is a siting requirement, not a software one.
+
+On the real timestamps a receiver was named in 116 of 5,000 fixes (2.3%), most often sensors 474
+(39), 632 (18) and 143 (17); sensor 10, which had whole-second errors above, was named 4 times.
+These are candidates for a sensor health check, not confirmed faults.
 
 ## 4. Sensor placement for KSYR
 
@@ -167,6 +245,64 @@ Terrain-aware layouts cover all 33, change 2-4 sites, and have worse geometry:
 So terrain tightens the timing requirement from about 6-8 ns to about 5-6 ns for 6-8 sensors,
 with bare-earth terrain only.
 
+### Keeping the clocks within 5-6 ns
+
+The NLR/Eurocontrol WAM report sorts synchronisation into accuracy classes: low (worse than
+10-20 ns), medium (2-5 to 10-20 ns), high (better than 2-5 ns). Our 5-6 ns sits at the medium/high
+boundary. The options it describes, checked against that number:
+
+| Method | What the source says | Meets 5-6 ns? |
+|---|---|---|
+| GPS-disciplined oscillator at each site | "within 10-20ns" (NLR 2005) | No |
+| Common-view GNSS | "Sub-nanosecond accuracies can be achieved" (NLR 2005) | Yes, needs GNSS at every site and processing |
+| Reference transmitter (transponder sync) | Common delays cancel; needs line of sight to every receiver (NLR 2005). Sensis: free-running clocks aligned this way "support accuracy of approximately 3-5 meters", a common GPS time source "approximately 10 meters" | Yes, if every receiver hears a transmitter |
+| Aircraft as beacons (crowd networks, LocaRDS) | Offsets from ADS-B positions; our median 82-103 m | No, an order of magnitude short |
+
+Real ASDE-X sites use the reference-transmitter design: Atlanta 16 remote units with 2 reference
+transmitters, Milwaukee 10 with 2, Heathrow 20 with 3, Vienna 11 with 1 (Sensis, 2007).
+`scripts/reference_transmitters.py` checks whether that works with the terrain-aware KSYR layouts:
+49 candidate transmitter sites (25 airfield points, 24 off-field) on 10 m masts, line of sight over
+the USGS terrain to each sensor, then the fewest sites that cover every sensor
+(`mlat/sync.py`, greedy).
+
+| Layout | Transmitter at the airport reference point sees | Every sensor sees 1 | Every sensor sees 2 |
+|---|---|---|---|
+| 6 sensors | 6 of 6 | 1 transmitter (ARP) | 2 (ARP + 600 m north) |
+| 8 sensors | 8 of 8 | 1 transmitter (ARP) | 2 (ARP + 600 m north) |
+
+This is not automatic: for the 8-sensor layout, 12 of the 25 airfield sites miss one or two
+sensors, and off-field sites see as few as 0-2. Recommendation: reference-transmitter
+synchronisation with two transmitters on the airfield (one is a single point of failure), plus
+GPS-disciplined clocks as a coarse fallback. Same limit as above: bare-earth terrain, no buildings,
+and the airfield points were not checked against real mast locations.
+
+### Depth and single-sensor loss
+
+Accuracy is not the only requirement. A fix needs 3 receivers, naming a faulty receiver needs 6+
+(leave-one-out, above), and the layout should survive any one sensor failing (N-1).
+`scripts/siting_v2.py` checks both over the USGS terrain (`mlat/resilience.py`): depth is the
+number of sensors on the worst-covered of the 33 targets. It compares the HDOP-first layouts used
+so far with depth-first layouts that try to put k sensors on every target. Timing is what a 7.5 m
+error needs at the worst HDOP after the worst single loss.
+
+| Sensors | Layout | Depth | Depth after worst loss | Worst HDOP | After worst loss | Timing needed after loss |
+|---|---|---|---|---|---|---|
+| 6 | HDOP-first | 4 | 3 | 4.98 | 10.21 | 2.5 ns |
+| 8 | HDOP-first | 5 | 4 | 3.94 | 7.19 | 3.5 ns |
+| 8 | depth-first, k = 6 | 6 | 5 | 5.20 | 10.13 | 2.5 ns |
+| 10 | depth-first, k = 7 | 7 | 6 | 3.89 | 5.65 | 4.4 ns |
+| 12 | HDOP-first | 6 | 5 | 3.06 | 4.08 | 6.1 ns |
+| 12 | depth-first, k = 7 | 7 | 6 | 3.01 | 4.25 | 5.9 ns |
+
+The hardest airfield point (43.0996 N, 76.1217 W) is in line of sight of only 9 of the 24
+candidate sites, so depth costs sites quickly. With 6-8 sensors one failure pushes the worst HDOP
+to 7-10 and the timing need to 2.5-3.5 ns, past what reference transmitters deliver (Sensis 3-5 m).
+Ten sensors placed for depth keep 6 sensors on every target after any single loss, enough to still
+name a faulty receiver; twelve also keep the post-failure timing need near 6 ns. That puts KSYR at
+10-12 remote units, inside the range of real ASDE-X sites (Milwaukee 10, Vienna 11, Atlanta 16,
+Heathrow 20), and replaces the earlier 6-8 sensor estimate, which only held with every sensor up.
+Limits: 24 candidate sites on three rings, bare-earth terrain, HDOP as the accuracy model.
+
 ## 5. Limitations
 
 - LocaRDS covers Central Europe, not KSYR; KSYR receiver positions are not public.
@@ -175,5 +311,5 @@ with bare-earth terrain only.
 
 ## 6. References
 
-See [docs/REFERENCES.md](../REFERENCES.md). Data: The OpenSky Network; LocaRDS (Schafer et al.,
+See [docs/REFERENCES.md](../REFERENCES.md). Data: The OpenSky Network; LocaRDS (Schäfer et al.,
 Sensors 2021, 21, 5516), CC BY-SA 4.0.

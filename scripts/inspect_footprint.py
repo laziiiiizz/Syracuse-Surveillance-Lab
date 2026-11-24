@@ -4,7 +4,11 @@ import sys
 
 from run_footprint import reports, rows
 
-from surveillance_lab.integrity.footprint import cell_of, learn_footprints, outside_footprint
+from surveillance_lab.integrity.footprint import (
+    cell_of,
+    learn_footprints,
+    outside_footprint,
+)
 
 test_hour, *train_hours = sys.argv[1:]
 footprints = learn_footprints(row for hour in train_hours for row in rows(reports(hour)))

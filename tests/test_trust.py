@@ -38,3 +38,8 @@ def test_no_footprint_evidence_does_not_lower_the_score():
 
 def test_zero_reports_has_no_score():
     assert trust_score(reports=0, jumps=0, outside_footprint=0, judged_footprint=0, altitude_outlier=False) is None
+
+
+def test_one_jump_costs_a_third_of_the_jump_weight():
+    # 40 points spread over 3 jumps: one jump costs 13.33.
+    assert trust_score(100, 1, 0, 0, False) == pytest.approx(100 - 40 / 3)

@@ -35,7 +35,7 @@ def test_a_target_no_site_can_see_counts_as_uncovered():
 
     uncovered, _ = placement_score(SQUARE, [TARGET], sees)
     assert uncovered == 0
-    blind = lambda site, target: False  # noqa: E731
+    blind = lambda site, target: False
     uncovered, mean = placement_score(SQUARE, [TARGET], blind)
     assert uncovered == 1 and math.isinf(mean)
 

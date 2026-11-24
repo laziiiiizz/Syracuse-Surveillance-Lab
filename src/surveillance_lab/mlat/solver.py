@@ -57,7 +57,12 @@ def locate(
     start: tuple[float, float],
     iterations: int = 30,
 ) -> tuple[float, float] | None:
-    """(lat, lon) from receiver positions and arrival times (s), or None with < 3 receivers."""
+    """(lat, lon) from receiver positions and arrival times (s), or None with < 3 receivers.
+
+    Times should count from a nearby reference (LocaRDS times stay under a few hundred seconds).
+    Seconds since 1970 are too large for float64 to hold to the nanosecond: near 1.8e9 s the
+    smallest step is 238 ns, about 71 m of range.
+    """
     if len(receivers) < 3 or len(receivers) != len(times):
         return None
     points = [np.array(ecef(*receiver)) for receiver in receivers]

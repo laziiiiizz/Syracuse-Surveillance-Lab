@@ -21,10 +21,16 @@ import numpy as np
 import pandas as pd
 
 from surveillance_lab.integrity.kinematics import distance_m
+from surveillance_lab.mlat.ambiguity import unambiguous_fix
 from surveillance_lab.mlat.calibration import sensor_offsets
 from surveillance_lab.mlat.geometry import hdop
-from surveillance_lab.mlat.solver import SPEED_OF_LIGHT, ecef, locate, residual_rms_m, within_horizon
-from surveillance_lab.mlat.ambiguity import unambiguous_fix
+from surveillance_lab.mlat.solver import (
+    SPEED_OF_LIGHT,
+    ecef,
+    locate,
+    residual_rms_m,
+    within_horizon,
+)
 from surveillance_lab.mlat.tracking import MAX_TRACK_AGE_S, reachable
 
 RANGE_NOISE_M = 50.0
@@ -39,7 +45,7 @@ CHAIN = "--chain" in sys.argv
 AMBIGUITY = "--ambiguity" in sys.argv
 
 sensors = pd.read_csv(SET / "set_5_sensors.csv").set_index("serial")
-good = sensors[sensors["good"] == True]  # noqa: E712
+good = sensors[sensors["good"] == True]
 positions = {serial: (r.latitude, r.longitude, r.height) for serial, r in good.iterrows()}
 points = {serial: np.array(ecef(*p)) for serial, p in positions.items()}
 
@@ -106,7 +112,7 @@ def evaluate(offsets: dict[int, float]) -> None:
               f"{checked['hdop'].rank().corr(checked['error_m'].rank()):.2f}")
         bins = pd.cut(checked["hdop"], [0, 1, 2, 4, 8, np.inf])
         for interval, group in checked.groupby(bins, observed=True):
-            print(f"    HDOP {str(interval):12} n {len(group):5d}  measured median {group.error_m.median():7.0f} m  "
+            print(f"    HDOP {interval!s:12} n {len(group):5d}  measured median {group.error_m.median():7.0f} m  "
                   f"predicted median {(group.hdop * RANGE_NOISE_M).median():7.0f} m")
     print(f"  usable sensors {len(usable)}, fixes {len(table)}, accepted {table.accepted.sum()} ({table.accepted.mean():.1%})")
     for name, part in [("accepted", table[table.accepted]), ("rejected", table[~table.accepted])]:

@@ -3,20 +3,26 @@ import random
 import pytest
 
 from surveillance_lab.integrity.kinematics import distance_m, moved
-from surveillance_lab.mlat.solver import SPEED_OF_LIGHT, ecef, locate, residual_rms_m, within_horizon
+from surveillance_lab.mlat.solver import (
+    SPEED_OF_LIGHT,
+    ecef,
+    locate,
+    residual_rms_m,
+    within_horizon,
+)
 
 AIRCRAFT = (43.20, -76.00, 9_000.0)
 RECEIVERS = [(43.05, -76.20, 150.0), (43.40, -76.10, 200.0), (43.10, -75.70, 120.0), (43.35, -75.80, 300.0), (42.95, -75.95, 180.0)]
 
 
-def arrival_times(aircraft, receivers, noise_s=0.0, seed=1):
+def arrival_times(aircraft, receivers, noise_s=0.0, seed=1, emitted_s=0.0):
     rng = random.Random(seed)
     source = ecef(*aircraft)
     times = []
     for receiver in receivers:
         point = ecef(*receiver)
         meters = sum((a - b) ** 2 for a, b in zip(source, point)) ** 0.5
-        times.append(meters / SPEED_OF_LIGHT + rng.gauss(0, noise_s))
+        times.append(emitted_s + meters / SPEED_OF_LIGHT + rng.gauss(0, noise_s))
     return times
 
 
@@ -71,3 +77,31 @@ def test_solver_never_returns_an_impossible_position():
         for bearing in range(0, 360, 30):
             fix = locate(receivers, times, truth[2], moved(43.2, -76.0, distance, bearing))
             assert fix is None or (-90 <= fix[0] <= 90 and -180 <= fix[1] <= 180)
+
+
+# Fixed by the WGS-84 definition, not computed by this project: a = 6,378,137 m and
+# b = a * sqrt(1 - e2) = 6,356,752.3142 m.
+def test_ecef_of_the_north_pole_is_the_polar_radius_plus_height():
+    x, y, z = ecef(90.0, 0.0, 1_000.0)
+    assert z == pytest.approx(6_356_752.3142 + 1_000.0, abs=1e-3)
+    assert x == pytest.approx(0.0, abs=1e-6)
+    assert y == pytest.approx(0.0, abs=1e-6)
+
+
+def test_ecef_on_the_equator_at_90_east_is_on_the_y_axis():
+    x, y, z = ecef(0.0, 90.0, 1_000.0)
+    assert y == pytest.approx(6_378_137.0 + 1_000.0, abs=1e-3)
+    assert x == pytest.approx(0.0, abs=1e-6)
+    assert z == pytest.approx(0.0, abs=1e-6)
+
+
+def test_ecef_at_45_north_matches_the_closed_form():
+    # At 45 deg, N = a / sqrt(1 - e2 / 2); at 45 E and height h, x = y = (N + h) cos45 cos45
+    # and z = (N (1 - e2) + h) sin45.
+    a, e2 = 6_378_137.0, 6.69437999014e-3
+    n = a / (1 - e2 / 2) ** 0.5
+    h = 1_000.0
+    x, y, z = ecef(45.0, 45.0, h)
+    assert x == pytest.approx((n + h) / 2, abs=1e-3)
+    assert y == pytest.approx((n + h) / 2, abs=1e-3)
+    assert z == pytest.approx((n * (1 - e2) + h) / 2**0.5, abs=1e-3)

@@ -18,3 +18,7 @@ settings.conf
 
 # stray nested clone, not part of the project
 /Syracuse-Surveillance-Lab/
+
+# test coverage output
+.coverage
+htmlcov/

@@ -1,3 +1,4 @@
+import pytest
 from test_mlat import AIRCRAFT, RECEIVERS, arrival_times
 
 from surveillance_lab.integrity.kinematics import moved
@@ -62,3 +63,46 @@ def test_fractional_error_is_left_alone():
     times = arrival_times(AIRCRAFT, RECEIVERS[:4], noise_s=50e-9)
     times[2] += 0.43
     assert repair_whole_seconds(AIRCRAFT[:2], RECEIVERS[:4], times, AIRCRAFT[2]) == times
+
+
+# A message sent 57.25 s into the recording, as LocaRDS times are, instead of at time zero.
+SENT_S = 57.25
+
+
+def test_repair_works_when_the_message_was_not_sent_at_time_zero():
+    clean = arrival_times(AIRCRAFT, RECEIVERS[:4], emitted_s=SENT_S)
+    bad = list(clean)
+    bad[2] += 1.0
+    repaired = repair_whole_seconds(AIRCRAFT[:2], RECEIVERS[:4], bad, AIRCRAFT[2])
+    assert repaired == pytest.approx(clean, abs=1e-9)
+
+
+def test_error_just_inside_the_1_ms_tolerance_is_repaired():
+    # Receiver 2 is about 3 km farther than the others, so its travel time must be taken off
+    # before comparing; adding it instead would push 0.99 ms past the tolerance.
+    clean = arrival_times(AIRCRAFT, RECEIVERS[:4], emitted_s=SENT_S)
+    bad = list(clean)
+    bad[2] += 1.00099
+    repaired = repair_whole_seconds(AIRCRAFT[:2], RECEIVERS[:4], bad, AIRCRAFT[2])
+    assert repaired[2] == pytest.approx(clean[2] + 0.00099, abs=1e-9)
+
+
+def test_error_just_past_the_1_ms_tolerance_is_left_alone():
+    clean = arrival_times(AIRCRAFT, RECEIVERS[:4], emitted_s=SENT_S)
+    bad = list(clean)
+    bad[2] += 1.00101
+    assert repair_whole_seconds(AIRCRAFT[:2], RECEIVERS[:4], bad, AIRCRAFT[2]) == bad
+
+
+def test_whole_seconds_plus_a_fraction_is_left_alone():
+    clean = arrival_times(AIRCRAFT, RECEIVERS[:4], emitted_s=SENT_S)
+    bad = list(clean)
+    bad[2] += 1.43
+    assert repair_whole_seconds(AIRCRAFT[:2], RECEIVERS[:4], bad, AIRCRAFT[2]) == bad
+
+
+def test_three_receivers_are_enough_for_a_verdict():
+    times = arrival_times(AIRCRAFT, RECEIVERS[:3], noise_s=50e-9, emitted_s=SENT_S)
+    claimed = moved(AIRCRAFT[0], AIRCRAFT[1], 5_000, 30)
+    assert claim_fits_times(AIRCRAFT[:2], RECEIVERS[:3], times, AIRCRAFT[2]) is True
+    assert claim_fits_times(claimed, RECEIVERS[:3], times, AIRCRAFT[2]) is False

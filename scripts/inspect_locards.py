@@ -22,7 +22,7 @@ rows = int(sys.argv[1]) if len(sys.argv) > 1 else 200_000
 
 sensors = pd.read_csv(SET / "set_5_sensors.csv").set_index("serial")
 points = {serial: np.array(ecef(r.latitude, r.longitude, r.height)) for serial, r in sensors.iterrows()}
-good = set(sensors.index[sensors["good"] == True])  # noqa: E712
+good = set(sensors.index[sensors["good"] == True])
 print(f"sensors {len(sensors)}, good=TRUE {len(good)}, types:\n{sensors['type'].value_counts().head(6).to_string()}\n")
 
 data = pd.read_csv(SET / "set_5.csv", nrows=rows).dropna(subset=["latitude", "longitude", "geoAltitude"])

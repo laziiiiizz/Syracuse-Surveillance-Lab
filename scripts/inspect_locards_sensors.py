@@ -15,7 +15,7 @@ SET = Path(__file__).resolve().parent.parent / "data" / "locards" / "subset_5"
 rows = int(sys.argv[1]) if len(sys.argv) > 1 else 200_000
 
 sensors = pd.read_csv(SET / "set_5_sensors.csv").set_index("serial")
-good = sensors[sensors["good"] == True]  # noqa: E712
+good = sensors[sensors["good"] == True]
 points = {serial: np.array(ecef(r.latitude, r.longitude, r.height)) for serial, r in good.iterrows()}
 
 errors = defaultdict(list)

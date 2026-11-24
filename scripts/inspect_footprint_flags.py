@@ -5,7 +5,11 @@
 
 from run_footprint import HOURS, reports, rows
 
-from surveillance_lab.integrity.footprint import cell_of, learn_footprints, outside_footprint
+from surveillance_lab.integrity.footprint import (
+    cell_of,
+    learn_footprints,
+    outside_footprint,
+)
 from surveillance_lab.opensky import KSYR_WIDE_BOX
 
 test_hour, *train_hours = HOURS

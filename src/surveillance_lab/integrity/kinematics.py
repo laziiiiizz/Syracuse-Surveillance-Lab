@@ -13,6 +13,10 @@ ACCEPT_AFTER_FLAGS = 3
 
 EARTH_RADIUS_M = 6_371_000.0
 
+# The per-report allowance of two position errors (185 m) is worth 185 m / dt: at two reports a
+# second the jump check alone lets 770 m/s through. Over 10 s the same allowance adds 18.5 m/s.
+SUSTAINED_WINDOW_S = 10.0
+
 
 def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Great-circle distance in metres (haversine)."""
@@ -49,6 +53,13 @@ def implausible_jumps(
         gap = b[0] - a[0]
         return distance_m(a[1], a[2], b[1], b[2]) <= max_speed_mps * gap + 2 * position_error_m
 
+    def off_line(a, middle, b) -> float:
+        # How far `middle` sits from where a straight, steady track from a to b would put it.
+        share = (middle[0] - a[0]) / (b[0] - a[0])
+        expected_lat = a[1] + (b[1] - a[1]) * share
+        expected_lon = a[2] + (b[2] - a[2]) * share
+        return distance_m(middle[1], middle[2], expected_lat, expected_lon)
+
     def jump(a, b) -> dict:
         return {"time": b[0], "lat": b[1], "lon": b[2], "speed_mps": distance_m(a[1], a[2], b[1], b[2]) / (b[0] - a[0])}
 
@@ -62,7 +73,7 @@ def implausible_jumps(
         if pending is not None:
             earlier, suspect, candidate = pending
             pending = None
-            if report[0] > candidate[0] and plausible(candidate, report):
+            if report[0] > candidate[0] and plausible(candidate, report) and off_line(earlier, suspect, report) > off_line(earlier, candidate, report):
                 jumps.append(jump(earlier, suspect))
                 before, trusted = earlier, candidate
             else:
@@ -83,6 +94,35 @@ def implausible_jumps(
     if pending is not None:
         jumps.append(jump(pending[1], pending[2]))
     return sorted(jumps, key=lambda row: row["time"])
+
+
+def sustained_jumps(
+    track: list[tuple[float, float, float]],
+    max_speed_mps: float = MAX_GROUND_SPEED_MPS,
+    position_error_m: float = POSITION_ERROR_M,
+    window_s: float = SUSTAINED_WINDOW_S,
+) -> list[dict]:
+    """Reports that end a stretch flown faster than any aircraft, measured over `window_s`.
+
+    Each report (time s, lat, lon) is compared with the last report at least `window_s` earlier.
+    Reports already flagged by implausible_jumps are left out first, so one bad position cannot be
+    the far end of a comparison and put the blame on the good reports after it.
+    """
+    bad = {jump["time"] for jump in implausible_jumps(track, max_speed_mps, position_error_m)}
+    reports = sorted({report[0]: report for report in track if report[0] not in bad}.values())
+    flags = []
+    start = 0
+    for report in reports:
+        while start + 1 < len(reports) and report[0] - reports[start + 1][0] >= window_s:
+            start += 1
+        earlier = reports[start]
+        dt = report[0] - earlier[0]
+        if dt < window_s:
+            continue
+        distance = distance_m(earlier[1], earlier[2], report[1], report[2])
+        if distance > max_speed_mps * dt + 2 * position_error_m:
+            flags.append({"time": report[0], "lat": report[1], "lon": report[2], "speed_mps": distance / dt})
+    return flags
 
 
 def stale_position(previous, flagged, following, max_speed_mps: float = MAX_GROUND_SPEED_MPS, position_error_m: float = POSITION_ERROR_M) -> bool:

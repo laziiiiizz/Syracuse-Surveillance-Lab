@@ -36,6 +36,7 @@ data and fixed; each is described below because it would affect any operational 
 | F3 | False altitude flag (RPA5775, 297 m). | State vectors repeat last values after coverage loss; barometric and GPS altitude froze at different moments. | Use only rows heard within 10 s (message age; 14 CFR 91.227 requires at least one report per second). Keeps 331 aircraft over 7 hours vs 151 with an earlier "values changed" rule; 0 flags. |
 | F4 | 14% false footprint flags. | Cells with no training traffic at all treated as evidence. | No verdict without coverage evidence. |
 | F5 | Trust score hid 5 large jumps in a long track (99.8). | Penalty as a share of reports. | Count jump events. |
+| F6 | Near the limit, the look-back from F2 still blamed the good report before a bad one (6 wrong flags at 500 m). | When the next report fit both candidates, the older trusted report lost by default. | Blame the report that sits further from the straight line between its neighbours (same rule as the climb check). 500 m planted errors: found 19 -> 25 of 35, wrong flags 6 -> 0; 1-5 km unchanged (35/35, 0 wrong); real hours unchanged (7 KSYR hours 0 flags, wide box 18 / 1,773). |
 
 ### Candidate real anomaly (not proven)
 
@@ -93,8 +94,9 @@ one receiver are not corroborated and the checks above already require 2-4 recei
 Applying the freshness rule to the wide-box scripts removes only 3 rows in 7 hours (keeping one
 row per position update already leaves almost only fresh rows); footprint, continuity and ceiling
 results are unchanged. The jump check, run on the wide box for the first time (1,772 aircraft-hours),
-flags 18 aircraft. 9 of them flag within the same second on 2026-11-19 20Z: the data has no row
-for any aircraft for about 2.5 s, and the first row after the gap carries a position from before
+flags 18 aircraft. 9 of them flag within the same second on 2026-11-19 20Z: no aircraft is heard
+for about 2.5 s (rows keep coming every second, but the last-contact time of 100 of 101 aircraft
+stands still), and the first row after the gap carries a position from before
 the gap under a new time, so the next row looks like a 780 m/s jump. Many aircraft failing at
 the same moment points at the data path, not the aircraft (a common-mode event).
 `integrity/common_mode.py` blames a flag on the data path when 5+ aircraft are flagged within
@@ -134,6 +136,112 @@ between the reports on either side. Same tracks after the change: 1,000 m 200 / 
 On all 7 wide-box hours (1,772 aircraft-hours) it flags one report: a3a578, 2026-11-15 18Z, in a
 steady climb of about 20 m/s, one report 62 m below the line between its neighbours, heard by
 33 receivers. A single bad altitude in the data, correctly isolated.
+
+**Steady climbs.** The per-report allowance of two altitude codes (15.24 m) is generous when
+reports are close together: 46.6% of consecutive position reports in the ten KSYR hours are under
+1 s apart, and at two reports a second a steady 91 m/s climb never fails a single step. A second
+check, `sustained_climbs`, compares each report with the last one at least 10 s earlier, where the
+same allowance adds only 1.5 m/s, after leaving out reports the spike check already flagged. On
+20 real tracks (2026-11-14 15Z) with a planted steady extra climb for 30 s, the spike check alone
+caught 9 at 70 m/s and the sustained check 19, the two together all 20 (`scripts/planted_steady.py`;
+from 80 m/s the spike check alone catches all 20). On the ten real hours (485 aircraft-hours) it flags
+nothing, and every verdict file is byte-identical with and without it.
+
+The position jump check has the same gap: two position errors (185 m) per report let 770 m/s
+through at two reports a second, and a steady 600 m/s track reported every 0.5 s gets no jump flag
+at all. `sustained_jumps` applies the same 10 s comparison (allowance 18.5 m/s). With extra speed
+added along each of the same 20 tracks' direction of travel for 30 s, +300 m/s was caught 10/20 by
+the jump check and 19/20 by the sustained check; at +200 m/s the slower aircraft stay under 400 m/s
+and are rightly not flagged. On 2,258 real aircraft-hours (10 KSYR, 7 wide-box) it flags nothing.
+
+### One verdict per report
+
+`scripts/analyze_hour.py` runs the checks together and gives every position report one of the
+three states the FAA ADS-B position check uses: Valid, Invalid, or Unknown when there is not enough
+to judge (`integrity/verdict.py`). A stale row is Unknown, not Invalid, and so is a report heard by
+only one receiver, since nothing independent backs it. Each track also gets a grade of 0-3
+independent confirmations: heard by 2+ receivers, altitude agreeing with neighbouring traffic,
+motion inside physical limits.
+
+| Hour (KSYR box) | Reports | Valid | Invalid | Unknown (one receiver) | Grade 3 / 2 / 1 / 0 |
+|---|---|---|---|---|---|
+| 2026-11-08 13Z | 13,167 | 99.64% | 0 | 47 | 15 / 29 / 0 / 0 |
+| 2026-11-10 22Z | 17,569 | 98.29% | 0 | 300 | 23 / 34 / 0 / 0 |
+| 2026-11-12 03Z | 8,502 | 98.01% | 0 | 169 | 7 / 25 / 0 / 0 |
+| 2026-11-14 15Z | 11,398 | 98.20% | 0 | 205 | 12 / 25 / 0 / 0 |
+| 2026-11-15 18Z | 16,202 | 98.91% | 0 | 176 | 15 / 42 / 0 / 0 |
+| 2026-11-17 11Z | 13,227 | 99.50% | 0 | 66 | 20 / 26 / 0 / 0 |
+| 2026-11-19 20Z | 16,946 | 96.18% | 0 | 647 | 17 / 43 / 2 / 0 |
+
+To show the pipeline can say anything but Valid, three faults were planted in 2026-11-14 15Z
+(a 5 km position jump, a 600 m altitude spike, a 20 km altitude): exactly those three reports came
+out Invalid (jump; climb; climb + ceiling), no other report changed, and the three tracks dropped
+to grade 1. Two limits: most tracks stop at grade 2 because the altitude cross-check needs 5
+neighbours within 1,500 m and 20 fresh readings, which most aircraft in a small box do not have;
+and no row came out stale, because only the first row of each position is kept.
+
+**A fresh hour.** The limits above were set on the seven hours in the table. 2026-11-22 16Z was
+downloaded afterwards and run once with nothing changed: 17,406 reports from 50 aircraft, 96.02%
+Valid, 689 Unknown (one receiver), feed health OK with 0 outage seconds, and 4 Invalid, all from
+the climb check:
+
+| Time (UTC) | Aircraft | What the raw rows show | Receivers |
+|---|---|---|---|
+| 16:49:55 | adbf26 (EJA985) | At 12,192 m, one report 53 m lower, the next back at 12,192 m; geo altitude drops by the same 53 m in the same report | 15 |
+| 16:27:38, 16:27:49, 16:30:45 | ace263 (N9293J) | Near 1,000 m, barometric altitude swings 1,036 / 975 / 1,250 / 1,310 / 1,036 m within 15 s and again 853 / 1,158 / 853 m three minutes later; geo altitude jumps too, but not in step | 1-2 |
+
+Neither is a false alarm in the sense of a good report flagged: no aircraft can drop 53 m and
+climb back within two seconds. EJA985 was heard by 15 receivers, so the bad value is what the
+aircraft sent, one report in an otherwise steady track. For N9293J the cause is not proven: a
+faulty altitude source and poor reception (one or two receivers) both fit, and this data cannot
+tell them apart.
+
+Two more unseen hours, run the same way, gave no Invalid report: 2026-11-21 02Z (night, 11,041
+reports from 39 aircraft, 95.86% Valid) and 2026-11-20 13Z (17,369 reports from 61 aircraft,
+98.84% Valid), feed health OK in both. Across the ten KSYR hours the Valid share stays within
+95.9-99.6%, and every report the checks call Invalid has a physical reason in the raw rows.
+
+### Feed health against the 99.9% budget
+
+The FAA requires at least 99.9% availability for each surveillance sensor, about 86 s of outage a
+day, 3.6 s an hour. `integrity/health.py` counts a second as outage when at least half of 5+
+tracked aircraft have not been heard for over 2 s, or when rows stop altogether after a second
+with traffic; the hour is OK within budget, OFFLINE above half the hour, DEGRADED between.
+`scripts/feed_health.py` over all 14 cached hours (7 KSYR box, 7 wide box, up to 397 aircraft):
+
+| Hours | Outage seconds | State |
+|---|---|---|
+| 13 of 14 | 0 | OK |
+| 2026-11-19 20Z (KSYR and wide box) | 1 (20:29:11 UTC) | OK |
+
+The one event is the common-mode gap above, found here a second, independent way. The raw rows
+show its real length: the median time since last contact rises 0.48, 1.48, 2.48 s and then resets,
+so reception stopped for about 2.5 s, of which the 2 s rule counts the last second. Even at 2.5 s
+the hour stays inside 3.6 s. A first version missed one case: a second with no rows at all
+produced no outage; a test now covers it. Limits: OpenSky is the data path here, not a sensor, so
+this measures the feed we receive; one hour is too short to judge a daily budget.
+
+### From findings to tickets
+
+Controllers log a dropped false target or a degraded system on FAA Form 7230-4 and hand
+unexplained alerts to Technical Operations (JO 7210.3, JO 7110.665). `integrity/tickets.py` turns
+each finding into that kind of record: category, severity, evidence and next action. Categories, in
+order: data path (outage, common-mode event, old position under a new time), nuisance (first or
+last 10 s of an hour), real event (3+ unexplained flags on one aircraft), false target (one bad
+report). A data-path explanation wins, because many aircraft failing together is not an aircraft
+fault. `scripts/make_tickets.py` on the 7 wide-box hours writes `data/tickets_wide.csv`:
+
+| Category | Tickets | What they are |
+|---|---|---|
+| Data path | 19 | the 18 jump flags above (9 in the 20:29:11 common-mode event, 9 old positions; speed in 21-180 m/s, out 618-1,273 m/s) and the 20:29:11 outage |
+| False target | 1 | a3a578, 2026-11-15 18:37:12, one altitude report off its climb (92 m/s vertical) |
+| Real event | 0 | |
+| Nuisance | 0 | the two flags at the start of an hour already carry the old-position label |
+
+No real event in real data, so the path was tested by planting: copies of two real tracks under
+new addresses, one with a single report moved 5 km (one false-target ticket, medium) and one with
+three (three real-event tickets, high). Limits: the categories and severities are project choices,
+and "real event" means worth a person's look, not a proven aircraft fault.
 
 ## 4. Coverage finding (input to the MLAT part)
 

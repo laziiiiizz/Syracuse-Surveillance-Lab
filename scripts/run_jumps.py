@@ -7,19 +7,22 @@ reports every aircraft with a position report above MAX_GROUND_SPEED_MPS.
 """
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pyopensky.trino import Trino
 
-from surveillance_lab.integrity.kinematics import MAX_GROUND_SPEED_MPS, implausible_jumps
+from surveillance_lab.integrity.kinematics import (
+    MAX_GROUND_SPEED_MPS,
+    implausible_jumps,
+)
 from surveillance_lab.opensky import KSYR_BOX, build_query
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
 
 def main(hour_text: str) -> None:
-    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=UTC)
     cache = DATA / f"state_vectors_ksyr_{start:%Y%m%dT%H}.csv"
 
     if cache.exists():

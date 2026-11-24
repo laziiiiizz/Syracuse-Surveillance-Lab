@@ -18,6 +18,9 @@ MAD_TO_SIGMA = 1.4826
 MAX_VERTICAL_MPS = 61.0
 ALTITUDE_STEP_M = 7.62
 ACCEPT_AFTER_FLAGS = 3
+# The per-report allowance of two altitude codes is worth 15.24 m / dt: at two reports a second the
+# climb check alone lets 91 m/s through. Over 10 s the same allowance adds only 1.5 m/s.
+SUSTAINED_WINDOW_S = 10.0
 
 # Highest certified business-jet ceiling is 51,000 ft (docs/REFERENCES.md); 60,000 ft leaves margin.
 MAX_ALTITUDE_M = 18_288.0
@@ -89,6 +92,31 @@ def fresh_readings(readings: list[tuple[float, float, float]]) -> list[tuple[flo
         if not kept or (baro != kept[-1][1] and geo != kept[-1][2]):
             kept.append((time, baro, geo))
     return kept
+
+
+def sustained_climbs(
+    track: list[tuple[float, float]],
+    max_rate_mps: float = MAX_VERTICAL_MPS,
+    window_s: float = SUSTAINED_WINDOW_S,
+) -> list[dict]:
+    """Reports that end a climb or descent too fast for any aircraft, measured over `window_s`.
+
+    Each report is compared with the last report at least `window_s` earlier. Reports already
+    flagged by implausible_climbs are left out first, so one spike cannot be the far end of a
+    comparison and put the blame on the good reports after it.
+    """
+    spikes = {flag["time"] for flag in implausible_climbs(track, max_rate_mps)}
+    reports = sorted({report[0]: report for report in track if report[0] not in spikes}.values())
+    flags = []
+    start = 0
+    for report in reports:
+        while start + 1 < len(reports) and report[0] - reports[start + 1][0] >= window_s:
+            start += 1
+        earlier = reports[start]
+        dt = report[0] - earlier[0]
+        if dt >= window_s and abs(report[1] - earlier[1]) > max_rate_mps * dt + 2 * ALTITUDE_STEP_M:
+            flags.append({"time": report[0], "altitude_m": report[1], "rate_mps": abs(report[1] - earlier[1]) / dt})
+    return flags
 
 
 def offset_outliers(aircraft: dict[str, tuple[float, float]]) -> list[dict]:

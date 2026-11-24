@@ -6,7 +6,7 @@
 
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from surveillance_lab.live import Tracker, fetch_states, parse_states
 from surveillance_lab.opensky import KSYR_BOX
@@ -33,7 +33,7 @@ while time.monotonic() < end:
         latencies.append(payload["time"] - min(r["time"] for r in reports))
     new = tracker.update(reports)
     flags += len(new)
-    stamp = datetime.fromtimestamp(payload["time"], timezone.utc).strftime("%H:%M:%S")
+    stamp = datetime.fromtimestamp(payload["time"], UTC).strftime("%H:%M:%S")
     print(f"{stamp} UTC  aircraft {len(everything):3d}  fresh {len(reports):3d}  request {elapsed * 1000:5.0f} ms  new flags {len(new)}")
     for row in new:
         print(f"  FLAG {row['icao24']} t={row['time']} speed {row['speed_mps']:.0f} m/s")

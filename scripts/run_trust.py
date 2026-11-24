@@ -25,12 +25,12 @@ def coverage(hour: str) -> pd.DataFrame:
     frame = pd.read_csv(DATA / f"coverage_ksyr_{hour.replace('-', '')}.csv")
     frame = frame.dropna(subset=["lat", "lon", "baroaltitude", "lastposupdate"])
     frame = frame.drop_duplicates(subset=["icao24", "lastposupdate"])
-    return frame[frame["onground"] == False].assign(serials=lambda f: f["serials"].map(serial_list))  # noqa: E712
+    return frame[frame["onground"] == False].assign(serials=lambda f: f["serials"].map(serial_list))
 
 
 def altitude_outliers(hour: str) -> set[str]:
     frame = pd.read_csv(DATA / f"altitude_ksyr_{hour.replace('-', '')}.csv")
-    air = frame[(frame["onground"] == False) & frame["baroaltitude"].notna() & frame["geoaltitude"].notna()]  # noqa: E712
+    air = frame[(frame["onground"] == False) & frame["baroaltitude"].notna() & frame["geoaltitude"].notna()]
     aircraft = {}
     for icao24, group in air.groupby("icao24"):
         readings = fresh_readings(list(zip(group["time"], group["baroaltitude"], group["geoaltitude"])))

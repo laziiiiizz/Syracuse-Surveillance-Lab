@@ -4,13 +4,17 @@
 """
 
 import random
-import sys
 
 from run_footprint import BOX, EDGE_MARGIN_DEG, HOURS, reports, rows, verdict
 
+from surveillance_lab.integrity.footprint import (
+    BAND_M,
+    CELL_DEG,
+    MIN_CELL_REPORTS,
+    cell_of,
+    learn_footprints,
+)
 from surveillance_lab.opensky import near_edge
-
-from surveillance_lab.integrity.footprint import BAND_M, CELL_DEG, MIN_CELL_REPORTS, cell_of, learn_footprints
 
 SAMPLE = 300
 

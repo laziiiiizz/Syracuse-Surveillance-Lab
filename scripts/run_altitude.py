@@ -4,15 +4,18 @@
 """
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+from statistics import median
 
 import pandas as pd
 from pyopensky.trino import Trino
 
-from statistics import median
-
-from surveillance_lab.integrity.altitude import fresh_readings, implausible_climbs, offset_outliers
+from surveillance_lab.integrity.altitude import (
+    fresh_readings,
+    implausible_climbs,
+    offset_outliers,
+)
 from surveillance_lab.integrity.freshness import is_fresh
 from surveillance_lab.opensky import KSYR_BOX, build_query
 
@@ -38,9 +41,9 @@ def load_hour(start: datetime) -> pd.DataFrame:
 
 
 def main(hour_text: str) -> None:
-    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+    start = datetime.strptime(hour_text, "%Y-%m-%dT%H").replace(tzinfo=UTC)
     frame = load_hour(start)
-    airborne = frame[(frame["onground"] == False) & frame["baroaltitude"].notna() & frame["geoaltitude"].notna()]  # noqa: E712
+    airborne = frame[(frame["onground"] == False) & frame["baroaltitude"].notna() & frame["geoaltitude"].notna()]
     mode = sys.argv[2] if len(sys.argv) > 2 else "age"
     if mode == "age":
         keep = [is_fresh(t, c, p) for t, c, p in zip(airborne["time"], airborne["lastcontact"], airborne["lastposupdate"])]

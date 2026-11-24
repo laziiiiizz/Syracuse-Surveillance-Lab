@@ -1,4 +1,8 @@
-from surveillance_lab.integrity.footprint import cell_of, learn_footprints, outside_footprint
+from surveillance_lab.integrity.footprint import (
+    cell_of,
+    learn_footprints,
+    outside_footprint,
+)
 
 
 def training(serial: int, lat: float, lon: float, alt: float, copies: int = 60) -> list:
@@ -68,3 +72,13 @@ def test_margin_only_counts_cells_in_the_same_altitude_band():
         training(1, 43.0, -76.0, 3_000) + training(2, 43.0, -76.0, 3_000) + training(3, 43.0, -76.0, 10_000)
     )
     assert outside_footprint((43.0, -76.0, 10_000, [1, 2]), footprints, margin_cells=3) is True
+
+
+def test_cells_far_apart_in_longitude_are_different():
+    assert cell_of(43.11, -76.11, 9_500) != cell_of(43.11, -76.61, 9_500)
+    assert cell_of(43.11, -76.11, 9_500) == (431, -762, 4)
+
+
+def test_receiver_never_seen_in_training_is_ignored_not_an_error():
+    footprints = learn_footprints(training(1, 43.0, -76.0, 10_000))
+    assert outside_footprint((43.01, -76.0, 10_000, [99, 1]), footprints) is False
