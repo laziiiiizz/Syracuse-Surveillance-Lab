@@ -201,6 +201,31 @@ reports from 39 aircraft, 95.86% Valid) and 2026-11-20 13Z (17,369 reports from 
 98.84% Valid), feed health OK in both. Across the ten KSYR hours the Valid share stays within
 95.9-99.6%, and every report the checks call Invalid has a physical reason in the raw rows.
 
+### Live-style replay
+
+`scripts/stream_hour.py` replays a cached hour report by report: each report gets the verdict it
+would get on arrival, from the last 60 s of its own aircraft only, and again after each of the next
+three reports. Over three hours (45,750 reports: 2026-11-14 15Z, 2026-11-19 20Z, 2026-11-22 16Z)
+all but 4 verdicts equal the batch verdict on arrival. The 4 are all ace263 (N9293J) in 16Z, the
+erratic altitude track above: two of its Invalid reports are called Valid on arrival and Invalid
+two reports later, once the look-back has seen what followed, and two reports are called Invalid
+on arrival and cleared one report later, so a live display would have shown two brief false
+flags. EJA985's single bad altitude is Invalid on arrival. The work per report is a median 0.43-0.44 ms
+and at most 8.1 ms on a laptop in Python; network and decoding delays are not part of this.
+
+Against the ICAO A-SMGCS Manual (Doc 9830, 4.2.5: "The latency and validation of surveillance
+position data for aircraft and vehicles should not exceed 1 second"), the processing time is far
+inside the budget, but validation is not always: the 4 look-back verdicts settle one or two reports
+(about 1-3 s) after arrival, and the sustained climb and jump checks need 10 s of reports by design.
+The guard gives its final answer within the second for 99.98% of reports; for ambiguous or slowly
+growing faults it needs longer, and a live system would have to show those reports as unconfirmed.
+
+A simple display rule handles the transient flags. Showing Invalid whenever it is the current verdict
+puts 2 false Invalid marks on the screen in 16Z (both ace263, cleared one report later) besides the 4
+real ones. Showing Invalid only after it has held for two evaluations in a row (on arrival and after
+the next report) shows 0 false and all 4 real Invalid reports, at the cost of one more report, about
+a second, before any Invalid appears (`scripts/stream_hour.py`, `CONFIRM_AFTER`).
+
 ### Feed health against the 99.9% budget
 
 The FAA requires at least 99.9% availability for each surveillance sensor, about 86 s of outage a

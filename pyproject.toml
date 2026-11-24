@@ -10,8 +10,12 @@ dependencies = [
     "tifffile>=2026.11.16",
 ]
 
+[project.scripts]
+surveillance-lab = "surveillance_lab.cli:main"
+
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.17",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",

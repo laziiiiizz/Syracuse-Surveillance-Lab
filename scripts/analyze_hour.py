@@ -3,9 +3,10 @@
     uv run python scripts/analyze_hour.py 2026-11-14T15 [more hours ...]
 
 Needs the coverage_ksyr_* and altitude2_ksyr_* caches (run_coverage.py, run_altitude.py).
-Writes data/verdicts_ksyr_<hour>.csv (one row per position report) and prints a summary.
+Writes verdicts_ksyr_<hour>.csv (one row per position report) into the data folder and prints a summary.
 """
 
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -33,7 +34,8 @@ from surveillance_lab.integrity.verdict import (
     track_grade,
 )
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+# SURVEILLANCE_LAB_DATA points the script at another folder (the tests use a planted hour).
+DATA = Path(os.environ.get("SURVEILLANCE_LAB_DATA", Path(__file__).resolve().parent.parent / "data"))
 
 
 def position_reports(hour: str) -> pd.DataFrame:

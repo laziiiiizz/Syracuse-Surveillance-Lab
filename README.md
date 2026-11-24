@@ -1,5 +1,9 @@
 # Syracuse Surveillance Lab
 
+[![tests](https://github.com/laziiiiizz/Syracuse-Surveillance-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/laziiiiizz/Syracuse-Surveillance-Lab/actions/workflows/ci.yml)
+
+One-page summary: [docs/SUMMARY.md](docs/SUMMARY.md).
+
 Airport surveillance analysis on real OpenSky Network data around Syracuse Hancock
 International (KSYR). Two parts, one for each generation of airport surface surveillance:
 
@@ -31,6 +35,7 @@ Every number below was measured on real data (planted faults where noted); detai
 | Slow GNSS drift | `integrity/drift.py` | Planted drift on 300 LocaRDS tracks: about half caught once the gap reaches 800 m; the gap decides, not the angle |
 | Track alarm | `integrity/persistence.py` | 15 misfits in a row: 0 / 235 real tracks falsely alarmed; planted 5 km jump caught 83% (median 35 s) |
 | One verdict per report | `integrity/verdict.py` | Valid / Invalid / Unknown per report and a 0-3 track grade; 7 KSYR hours 96-99.6% Valid, 0 Invalid; 3 planted faults give exactly 3 Invalid |
+| Live-style replay | `scripts/stream_hour.py` | 45,750 reports streamed: all but 4 verdicts final on arrival (those 4 settle 1-2 reports later), 0.44 ms median work per report |
 | Feed health | `integrity/health.py` | OK / DEGRADED / OFFLINE against the FAA 99.9% budget; 14 hours, one 1 s outage, the same second as the common-mode event |
 | Tickets | `integrity/tickets.py` | 20 wide-box findings sorted into 19 data-path and 1 false-target tickets, 0 real events |
 | Bad receiver in a fix | `mlat/bad_receiver.py` | Leave-one-out names a planted 10 us timestamp error 77.8% of the time, wrong 2.6% (5,000 LocaRDS fixes) |
@@ -43,7 +48,8 @@ Every number below was measured on real data (planted faults where noted); detai
 | Depth and sensor loss | `mlat/resilience.py` | 10 sensors keep every target seen by 7, and by 6 after any one sensor fails |
 | Reference transmitters | `mlat/sync.py` | One transmitter at the airport reference point is seen by all 8 sensors of the terrain-aware layout |
 | Runway occupancy | `surface/runway.py` | Austin 2023 replay: 0 alerts; the public feed has no Southwest report on the runway until FedEx had already gone around |
-| ASTERIX CAT021 | `asterix/cat021.py` | 4 data items per EUROCONTROL Ed. 2.6; 284,664 real reports round-trip with at most 1.46 m position error, flight level and address exact |
+| ASTERIX CAT020 | `asterix/cat020.py` | MLAT reports per EUROCONTROL Part 14 Ed. 1.11 (5 items); 200,000 LocaRDS positions round-trip with at most 0.37 m and 3.88 ms error (half an LSB), addresses exact; 29,557 calibrated MLAT fixes (median 54 m from the ADS-B position) sent the same way, at most 0.38 m added |
+| ASTERIX CAT021 | `asterix/cat021.py` | 5 data items per EUROCONTROL Ed. 2.6, the verdict carried as Confidence Level (valid / suspect / no information) and a failed receive-time check as IPC; 284,664 real reports round-trip with at most 1.46 m position error, flight level and address exact |
 
 How sure these numbers are (95% Wilson intervals on the counts above):
 
@@ -59,8 +65,8 @@ How sure these numbers are (95% Wilson intervals on the counts above):
 Zero false alarms on 235 tracks does not prove the rate is zero; it shows it is below about 1.6%.
 
 The tests are checked the same way: one operator at a time was changed in the source (`>` to `>=`,
-`+` to `-`, `and` to `or`, ...) and the test suite run against each change. 263 of 340 such planted
-bugs make a test fail. Most of the rest change a comparison only at one exact value or sit in
+`+` to `-`, `and` to `or`, ...) and the test suite run against each change. 300 of 377 such planted
+bugs make a test fail (run of 24 November 2026, before the CAT021 verdict item and `mlat/locards.py` were added). Most of the rest change a comparison only at one exact value or sit in
 tie-break branches where no realistic track can tell the versions apart.
 
 The main finding: near KSYR only 0-6% of reports below 2 km reach the 4+ receivers a
@@ -69,6 +75,8 @@ aircraft really is. That is the case for dedicated sensors at the airport: about
 that a bad receiver can be named and the layout survives losing one.
 
 ## Layout
+
+Data flow from sources to verdicts and outputs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```
 src/surveillance_lab/   code
@@ -88,6 +96,19 @@ uv run python scripts/reproduce.py     # re-runs the scripts behind the report n
 uv run python scripts/check_refs.py    # every cited source and named file exists
 ```
 
+The main scripts also run through one command (from a checkout of this repository; it calls the
+scripts in `scripts/` unchanged):
+
+```powershell
+uv run surveillance-lab hour 2026-11-14T15   # verdict per report, grade per track
+uv run surveillance-lab health               # feed health of every cached hour
+uv run surveillance-lab tickets              # wide-box findings as technician tickets
+uv run surveillance-lab austin               # the 2023 Austin runway incursion replay
+uv run surveillance-lab dashboard 2026-11-22T16   # one-page HTML: tracks by verdict, feed health, findings
+uv run python scripts/dashboard_austin.py         # HTML timeline of the Austin 2023 incursion
+uv run surveillance-lab reproduce            # every published number, re-run and compared
+```
+
 `reproduce.py` needs the cached hours in `data/` (downloaded by the run scripts with an OpenSky
 login) and the LocaRDS subset from Zenodo.
 
@@ -97,7 +118,9 @@ OpenSky login: `username` and `password` in pyopensky's `settings.conf`
 ## What this is not
 
 - Not a live system. Every check runs after the fact on OpenSky's historical database, so nothing
-  here measures latency, which a surface system has to keep low and bounded.
+  here measures network or decoding latency. The replay (`scripts/stream_hour.py`) shows the checks
+  themselves take well under a millisecond, but the look-back and 10 s sustained checks need more
+  than the 1 s that ICAO Doc 9830 allows for validation, so those cases would show as unconfirmed.
 - Not a receiver. OpenSky and LocaRDS deliver decoded messages, so 1090 MHz problems that a real
   multilateration sensor must handle (overlapping replies, FRUIT, garbled messages) are invisible
   here, and multipath appears only as a wrong timestamp.

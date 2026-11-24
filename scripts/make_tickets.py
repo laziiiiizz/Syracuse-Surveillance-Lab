@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from surveillance_lab.integrity.altitude import implausible_climbs
+from surveillance_lab.integrity.altitude import implausible_climbs, sustained_climbs
 from surveillance_lab.integrity.common_mode import split_common_mode
 from surveillance_lab.integrity.freshness import is_fresh
 from surveillance_lab.integrity.health import outage_seconds
@@ -19,6 +19,7 @@ from surveillance_lab.integrity.kinematics import (
     distance_m,
     implausible_jumps,
     stale_position,
+    sustained_jumps,
 )
 from surveillance_lab.integrity.tickets import classify
 
@@ -50,10 +51,17 @@ def hour_findings(frame: pd.DataFrame) -> list[dict]:
             steps = [speed(track[j], track[j + 1]) for j in (i - 1, i) if 0 <= j < len(track) - 1]
             findings.append({"kind": "jump", "icao24": icao24, "time": jump["time"], "stale": stale,
                              "evidence": "speed in / out " + " / ".join(f"{s:.0f}" for s in steps) + " m/s"})
+        for jump in sustained_jumps(track):
+            findings.append({"kind": "jump", "icao24": icao24, "time": jump["time"], "stale": False,
+                             "evidence": f"{jump['speed_mps']:.0f} m/s held over 10 s"})
         heights = group.dropna(subset=["baroaltitude"])
-        for climb in implausible_climbs(list(zip(heights["lastposupdate"], heights["baroaltitude"]))):
+        altitudes = list(zip(heights["lastposupdate"], heights["baroaltitude"]))
+        for climb in implausible_climbs(altitudes):
             findings.append({"kind": "climb", "icao24": icao24, "time": climb["time"], "stale": False,
                              "evidence": f"{climb['rate_mps']:.0f} m/s vertical"})
+        for climb in sustained_climbs(altitudes):
+            findings.append({"kind": "climb", "icao24": icao24, "time": climb["time"], "stale": False,
+                             "evidence": f"{climb['rate_mps']:.0f} m/s vertical held over 10 s"})
     _, common = split_common_mode([(f["icao24"], f["time"]) for f in findings if f["kind"] == "jump"])
     common = set(common)
     per_aircraft = Counter(f["icao24"] for f in findings)

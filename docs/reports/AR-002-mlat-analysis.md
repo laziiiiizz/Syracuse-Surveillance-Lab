@@ -308,6 +308,12 @@ Limits: 24 candidate sites on three rings, bare-earth terrain, HDOP as the accur
 - LocaRDS covers Central Europe, not KSYR; KSYR receiver positions are not public.
 - No terrain or building line of sight in the placement model; independent-noise assumption.
 - Surface targets assume line of sight from ground sites; real sites need survey.
+- The receive-time check assumes the attacker transmits from one place. Chevrot et al. note that "FDIAs can also
+  be created to attack multilateration systems", "assuming an organized attacker with several devices"; several
+  synchronised transmitters can fake consistent time differences, and nothing here tests that case.
+- Independent work agrees on the size of what the check can see: a 2023 TU Delft thesis (Landzaat) that validates
+  ADS-B positions with time of arrival and a particle filter detects a spoofer "roughly 1000 to 2000 meters" from
+  the claimed position; here, at the 500 m limit, claims moved 1 km are found 66.6% of the time and 5 km 95.8%.
 
 ## 6. References
 

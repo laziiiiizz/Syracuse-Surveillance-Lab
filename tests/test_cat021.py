@@ -39,3 +39,33 @@ def test_source_codes_are_read_from_their_own_octets():
     report = dict(REPORT, sac=25, sic=201)
     decoded = decode_block(encode_block([report]))[0]
     assert (decoded["sac"], decoded["sic"]) == (25, 201)
+
+
+# Same report with a verdict. I021/040 (FRN 2) appears, so the FSPEC becomes c5 11 02 and LEN 22.
+# Primary 11: ATP 0 (24-bit ICAO), ARC 2 (unknown), RC 0, RAB 0, FX 1.
+# First extension 03: CL 1 (report suspect) in bits 3-2, FX 1.
+# Second extension 20: IPC (bit 6) independent position check failed, FX 0.
+SUSPECT = bytes.fromhex("15 0016 c51102 0102 110320 1e93e9 c9f49f a12b99 0578")
+
+
+def test_receive_time_failure_is_sent_as_suspect_with_ipc():
+    report = dict(REPORT, verdict="Invalid", independent_check_failed=True)
+    assert encode_block([report]) == SUSPECT
+    decoded = decode_block(SUSPECT)[0]
+    assert decoded["confidence"] == "suspect"
+    assert decoded["independent_check_failed"] is True
+
+
+def test_physics_failure_is_suspect_without_ipc():
+    decoded = decode_block(encode_block([dict(REPORT, verdict="Invalid")]))[0]
+    assert (decoded["confidence"], decoded["independent_check_failed"]) == ("suspect", False)
+
+
+def test_valid_and_unknown_map_to_their_confidence_levels():
+    for verdict, level in (("Valid", "valid"), ("Unknown", "no information")):
+        decoded = decode_block(encode_block([dict(REPORT, verdict=verdict)]))[0]
+        assert decoded["confidence"] == level
+
+
+def test_report_without_a_verdict_keeps_the_old_bytes():
+    assert encode_block([REPORT]) == EXPECTED
