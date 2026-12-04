@@ -50,3 +50,14 @@ def test_synced_times_remove_the_offset_and_keep_only_usable_sensors():
     s, t = heard[0]
     raw = next(m[1] for m in json.loads(row["measurements"]) if m[0] == s)
     assert t == pytest.approx(raw * 1e-9 - offsets[s] / SPEED_OF_LIGHT)
+
+
+def test_synced_times_agree_on_one_emission_time_across_sensors():
+    # Physics, not the formula again: with clocks corrected, arrival minus range / c is the same
+    # emission time at every noise-free sensor, whatever each clock's offset was.
+    offsets, usable = calibrate(receptions(), POINTS)
+    row = receptions(n=1, seed=9).iloc[0]
+    aircraft = np.array(ecef(row["latitude"], row["longitude"], row["geoAltitude"]))
+    heard = dict(synced_times(json.loads(row["measurements"]), offsets, usable))
+    emission = [heard[s] - np.linalg.norm(aircraft - POINTS[s]) / SPEED_OF_LIGHT for s in (1, 2, 3, 4)]
+    assert max(emission) - min(emission) == pytest.approx(0.0, abs=1.0 / SPEED_OF_LIGHT)

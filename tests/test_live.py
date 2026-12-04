@@ -37,3 +37,9 @@ def test_tracker_reports_a_jump_once_and_ignores_repeated_reports():
     new = tracker.update([jumped])
     assert [(row["icao24"], row["time"]) for row in new] == [("a1", 10)]
     assert tracker.update([jumped]) == []
+
+
+def test_report_missing_only_longitude_or_latitude_is_skipped():
+    no_lon = ["0a0b0d", "X1", "US", 1795199998, 1795199999, None, 43.0, 2000.0, False, 0, 0, 0, None, 2100.0, None, False, 0]
+    no_lat = ["0a0b0e", "X2", "US", 1795199998, 1795199999, -76.0, None, 2000.0, False, 0, 0, 0, None, 2100.0, None, False, 0]
+    assert parse_states({"time": 1795200000, "states": [no_lon, no_lat]}) == []

@@ -19,3 +19,13 @@ def test_one_odd_sample_does_not_make_a_bad_window():
 
 def test_window_with_too_few_samples_is_not_judged():
     assert bad_windows([(0, 1.0), (1, 1.0)]) == []
+
+
+def test_window_with_exactly_the_minimum_samples_is_judged():
+    samples = [(1795200000.0 + t, 1.0) for t in range(3)]
+    assert bad_windows(samples, min_samples=3) == [(1795200000.0, 1.0)]
+
+
+def test_deviation_exactly_at_the_limit_is_not_a_fault():
+    samples = [(1795200000.0 + t, 1e-3) for t in range(5)]
+    assert bad_windows(samples, max_deviation_s=1e-3) == []

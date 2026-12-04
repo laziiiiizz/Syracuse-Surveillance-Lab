@@ -69,3 +69,13 @@ def test_valid_and_unknown_map_to_their_confidence_levels():
 
 def test_report_without_a_verdict_keeps_the_old_bytes():
     assert encode_block([REPORT]) == EXPECTED
+
+
+def test_block_with_only_a_header_holds_no_reports():
+    assert decode_block(bytes([21, 0, 3])) == []
+
+
+def test_unsupported_item_is_named_in_the_error():
+    # FSPEC 0x20 sets FRN 3 (I021/161 track number), which this decoder does not read.
+    with pytest.raises(ValueError, match=r"FRN \[3\]"):
+        decode_block(bytes([21, 0, 4, 0x20]))

@@ -32,3 +32,7 @@ def test_grade_counts_independent_confirmations():
 
 def test_altitude_that_could_not_be_judged_does_not_count_as_confirmation():
     assert track_grade(median_receivers=3, altitude_agrees=None, motion_consistent=True) == 2
+
+
+def test_track_heard_by_exactly_two_receivers_counts_as_confirmed():
+    assert track_grade(median_receivers=2.0, altitude_agrees=None, motion_consistent=False) == 1
