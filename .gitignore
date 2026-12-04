@@ -3,6 +3,12 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
+.hypothesis/
+
+# local editor and tool state
+.impeccable/
+.code-review-graph/
 
 # OpenSky data: never published (see docs/OPENSKY-RULES.md)
 data/

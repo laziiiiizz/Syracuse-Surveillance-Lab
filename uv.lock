@@ -1193,6 +1193,7 @@ source = { editable = "." }
 dependencies = [
     { name = "imagecodecs" },
     { name = "numpy" },
+    { name = "pandas" },
     { name = "pyopensky" },
     { name = "tifffile" },
 ]
@@ -1209,6 +1210,7 @@ dev = [
 requires-dist = [
     { name = "imagecodecs", specifier = ">=2026.11.11" },
     { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pandas", specifier = ">=3.1.1" },
     { name = "pyopensky", specifier = ">=2.18" },
     { name = "tifffile", specifier = ">=2026.11.16" },
 ]
