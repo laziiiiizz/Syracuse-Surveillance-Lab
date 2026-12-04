@@ -19,20 +19,20 @@ def losing_one(sites, targets, sees) -> tuple[int, object]:
     )
 
 
-def place_for_depth(candidates, targets, count: int, sees, k: int, tie_break=None) -> list:
+def place_for_depth(candidates, targets, count: int, sees, depth_goal: int, tie_break=None) -> list:
     """Grow a layout one site at a time, each time taking the site that brings the most targets
-    closer to k sensors. `tie_break(sites)` (lower is better) decides between equal sites."""
+    closer to `depth_goal` sensors. `tie_break(sites)` (lower is better) decides between equal sites."""
     chosen = []
-    seen_by = {target: 0 for target in targets}
+    sensors_seeing = {target: 0 for target in targets}
     while len(chosen) < count:
         def gain(site):
-            return sum(1 for target in targets if seen_by[target] < k and sees(site, target))
+            return sum(1 for target in targets if sensors_seeing[target] < depth_goal and sees(site, target))
 
-        remaining = [c for c in candidates if c not in chosen]
+        remaining = [candidate for candidate in candidates if candidate not in chosen]
         best_gain = max(gain(site) for site in remaining)
         tied = [site for site in remaining if gain(site) == best_gain]
         best = min(tied, key=lambda site: tie_break(chosen + [site])) if tie_break else tied[0]
         chosen.append(best)
         for target in targets:
-            seen_by[target] += sees(best, target)
+            sensors_seeing[target] += sees(best, target)
     return chosen

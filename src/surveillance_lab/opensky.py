@@ -11,6 +11,7 @@ from datetime import datetime
 
 # Longest time range one query may cover. Longer jobs are split into several queries.
 MAX_HOURS = 6
+SECONDS_PER_HOUR = 3600
 
 # Tables partitioned by `hour`. flights_data4 is partitioned by `day` and is not allowed here.
 HOUR_TABLES = {
@@ -50,7 +51,7 @@ def near_edge(lat: float, lon: float, box: Box, margin_deg: float) -> bool:
 def hour_of(moment: datetime) -> int:
     """Unix time of the start of the hour that contains `moment`."""
     seconds = int(moment.timestamp())
-    return seconds - seconds % 3600
+    return seconds - seconds % SECONDS_PER_HOUR
 
 
 def build_query(
@@ -73,7 +74,7 @@ def build_query(
             raise ValueError(f"column {column!r} is not a plain column name")
 
     first_hour = hour_of(start)
-    end_hour = first_hour + hours * 3600
+    end_hour = first_hour + hours * SECONDS_PER_HOUR
     conditions = [f"hour >= {first_hour}", f"hour < {end_hour}"]
     if box is not None:
         conditions.append(f"lat BETWEEN {box.lat_min} AND {box.lat_max}")

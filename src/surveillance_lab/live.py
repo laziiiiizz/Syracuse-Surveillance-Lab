@@ -1,8 +1,7 @@
 """Live OpenSky state vectors over HTTPS, with the jump check run as reports arrive.
 
-Field order of a state vector follows the OpenSky REST API documentation
-(docs/REFERENCES.md): 0 icao24, 1 callsign, 3 time_position, 5 longitude, 6 latitude,
-7 baro_altitude, 8 on_ground.
+State-vector fields are read by position; the positions are the named constants below, taken from
+the OpenSky REST API documentation (docs/REFERENCES.md).
 """
 
 import json
@@ -15,6 +14,9 @@ from surveillance_lab.opensky import Box
 
 STATES_URL = "https://opensky-network.org/api/states/all"
 TIMEOUT_S = 20
+HTTP_TOO_MANY_REQUESTS = 429
+# Wait used when a rate-limited answer does not say how long to wait.
+DEFAULT_RETRY_S = "60"
 
 # Positions in a state vector, from the OpenSky REST API documentation.
 ICAO24, CALLSIGN, TIME_POSITION, LAST_CONTACT, LONGITUDE, LATITUDE, BARO_ALTITUDE, ON_GROUND = 0, 1, 3, 4, 5, 6, 7, 8
@@ -47,8 +49,8 @@ def fetch_states(box: Box) -> tuple[dict | None, int]:
         with urllib.request.urlopen(STATES_URL + query, timeout=TIMEOUT_S) as response:
             return json.load(response), 0
     except urllib.error.HTTPError as error:
-        if error.code == 429:
-            return None, int(error.headers.get("X-Rate-Limit-Retry-After-Seconds", "60"))
+        if error.code == HTTP_TOO_MANY_REQUESTS:
+            return None, int(error.headers.get("X-Rate-Limit-Retry-After-Seconds", DEFAULT_RETRY_S))
         raise
 
 

@@ -13,6 +13,12 @@ from surveillance_lab.integrity.kinematics import distance_m
 
 SPEED_OF_LIGHT = 299_792_458.0
 
+# Two range differences plus the known altitude: the fewest receivers that give a fix (it can still
+# be ambiguous, see ambiguity.py; 4+ give a unique one).
+MIN_FIX_RECEIVERS = 3
+# Leaving one receiver out must leave more than a bare fix, so the rest can still disagree with it.
+MIN_LEAVE_ONE_OUT_RECEIVERS = 5
+
 # WGS84 ellipsoid.
 WGS84_A = 6_378_137.0
 WGS84_E2 = 6.69437999014e-3
@@ -63,11 +69,12 @@ def locate(
     Seconds since 1970 are too large for float64 to hold to the nanosecond: near 1.8e9 s the
     smallest step is 238 ns, about 71 m of range.
     """
-    if len(receivers) < 3 or len(receivers) != len(times):
+    if len(receivers) < MIN_FIX_RECEIVERS or len(receivers) != len(times):
         return None
     points = [np.array(ecef(*receiver)) for receiver in receivers]
     estimate = np.array(start, dtype=float)
-    step_deg = 1e-6
+    step_deg = 1e-6  # finite-difference step for the Jacobian, about 0.1 m
+    converged_deg = 1e-9  # stop once an update moves the fix by about 0.1 mm
     for _ in range(iterations):
         residual = _range_differences(*estimate, altitude_m, points, times)
         jacobian = np.column_stack([
@@ -76,7 +83,7 @@ def locate(
         ])
         update, *_ = np.linalg.lstsq(jacobian, -residual, rcond=None)
         estimate += update
-        if np.max(np.abs(update)) < 1e-9:
+        if np.max(np.abs(update)) < converged_deg:
             break
     lat, lon = float(estimate[0]), float(estimate[1])
     if not (np.isfinite(lat) and np.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):

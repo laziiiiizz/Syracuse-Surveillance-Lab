@@ -32,13 +32,7 @@ def unexplained_track_ends(
     reports = sorted(track)
     if not reports:
         return []
-    segments, current = [], [reports[0]]
-    for report in reports[1:]:
-        if report[0] - current[-1][0] > gap_s:
-            segments.append(current)
-            current = []
-        current.append(report)
-    segments.append(current)
+    segments = split_on_gaps(reports, gap_s)
 
     def unexplained(report, boundary) -> bool:
         time, lat, lon, altitude, receivers = report
@@ -56,3 +50,15 @@ def unexplained_track_ends(
         if unexplained(segment[-1], window[1]):
             ends.append((segment[-1][0], "vanishes"))
     return ends
+
+
+def split_on_gaps(reports: list, gap_s: float) -> list[list]:
+    """Runs of `reports` (sorted by time, at least one) with no silence longer than `gap_s`."""
+    segments, current = [], [reports[0]]
+    for report in reports[1:]:
+        if report[0] - current[-1][0] > gap_s:
+            segments.append(current)
+            current = []
+        current.append(report)
+    segments.append(current)
+    return segments

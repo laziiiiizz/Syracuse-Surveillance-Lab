@@ -25,7 +25,7 @@ def redundancy_by_band(reports: list[tuple[float | None, int]], band_m: float = 
     """Share of reports heard by 1+, 2+ and 4+ receivers, per altitude band.
 
     `reports` holds (altitude m, number of receivers). 2+ receivers allow a cross-check,
-    4+ allow a multilateration fix.
+    4+ allow an unambiguous multilateration fix (3 with a known altitude can fit two positions).
     """
     bands: dict[int, list[int]] = {}
     for altitude, receivers in reports:

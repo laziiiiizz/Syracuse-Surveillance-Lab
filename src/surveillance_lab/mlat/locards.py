@@ -18,6 +18,8 @@ from surveillance_lab.mlat.calibration import sensor_offsets
 from surveillance_lab.mlat.solver import SPEED_OF_LIGHT, ecef
 
 MAX_SENSOR_ERROR_M = 300.0
+# LocaRDS receive times are in nanoseconds.
+SECONDS_PER_NS = 1e-9
 
 
 def pair_errors(frame, points: dict) -> list[tuple]:
@@ -29,7 +31,7 @@ def pair_errors(frame, points: dict) -> list[tuple]:
         heard = [(s, t) for s, t, _ in json.loads(row.measurements) if s in points]
         for (s1, t1), (s2, t2) in itertools.combinations(heard, 2):
             geometric = np.linalg.norm(aircraft - points[s1]) - np.linalg.norm(aircraft - points[s2])
-            pairs.append((s1, s2, SPEED_OF_LIGHT * (t1 - t2) * 1e-9 - geometric))
+            pairs.append((s1, s2, SPEED_OF_LIGHT * (t1 - t2) * SECONDS_PER_NS - geometric))
     return pairs
 
 
@@ -53,4 +55,8 @@ def calibrate(frame, points: dict, max_sensor_error_m: float = MAX_SENSOR_ERROR_
 
 def synced_times(measurements: list, offsets: dict, usable: set) -> list[tuple]:
     """(sensor, arrival time in seconds with its clock offset removed) for the usable sensors."""
-    return [(s, t * 1e-9 - offsets[s] / SPEED_OF_LIGHT) for s, t, _ in measurements if s in usable]
+    return [
+        (sensor, time_ns * SECONDS_PER_NS - offsets[sensor] / SPEED_OF_LIGHT)
+        for sensor, time_ns, _ in measurements
+        if sensor in usable
+    ]

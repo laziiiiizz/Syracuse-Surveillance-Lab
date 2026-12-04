@@ -66,7 +66,7 @@ Zero false alarms on 235 tracks does not prove the rate is zero; it shows it is 
 
 The tests are checked the same way: one operator at a time was changed in the source (`>` to `>=`,
 `+` to `-`, `and` to `or`, ...) and the test suite run against each change, one module at a time.
-422 of 505 such planted bugs make a test fail (83.6%, run of 3 December 2026 on the current code).
+415 of 498 such planted bugs make a test fail (83.3%, run of 3 December 2026 on the current code).
 Of the 83 left, 65 change a comparison only at one exact value (`>` to `>=`), 9 sit in tie-breaks
 (7 between look-back candidates on a track, 2 between equally good sensor sites), 4 change fixed box and
 runway coordinates that the real-data `reproduce` run checks, 4 cannot change any result (a symmetric

@@ -13,7 +13,13 @@ discrepancy was detected", which here means the receive-time check failed. The p
 the target's own reports, so they make a report suspect without setting IPC.
 """
 
-from surveillance_lab.asterix.octets import fspec, read_fspec, signed
+from surveillance_lab.asterix.octets import (
+    check_block_header,
+    data_block,
+    fspec,
+    read_fspec,
+    signed,
+)
 
 CATEGORY = 21
 LSB_DEG = 180 / 2**23
@@ -62,8 +68,7 @@ def encode_record(report: dict) -> bytes:
 
 def encode_block(reports: list[dict]) -> bytes:
     """One CAT021 data block: category, 2-octet length (header included), then the records."""
-    body = b"".join(encode_record(report) for report in reports)
-    return bytes([CATEGORY]) + (3 + len(body)).to_bytes(2, "big") + body
+    return data_block(CATEGORY, b"".join(encode_record(report) for report in reports))
 
 
 def decode_descriptor(block: bytes, at: int, report: dict) -> int:
@@ -84,15 +89,12 @@ def decode_descriptor(block: bytes, at: int, report: dict) -> int:
 
 def decode_block(block: bytes) -> list[dict]:
     """Reports from one CAT021 data block."""
-    if len(block) < 3 or block[0] != CATEGORY:
-        raise ValueError("not a CAT021 data block")
-    if int.from_bytes(block[1:3], "big") != len(block):
-        raise ValueError("data block length does not match LEN")
-    reports, at = [], 3
+    reports, at = [], check_block_header(block, CATEGORY)
     while at < len(block):
         frns, at = read_fspec(block, at)
-        if any(frn not in SUPPORTED for frn in frns):
-            raise ValueError(f"unsupported CAT021 items: FRN {sorted(set(frns) - set(SUPPORTED))}")
+        unknown = sorted(set(frns) - set(SUPPORTED))
+        if unknown:
+            raise ValueError(f"unsupported CAT021 items: FRN {unknown}")
         report = {}
         for frn in sorted(frns):
             if frn == FRN_SOURCE:

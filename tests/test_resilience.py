@@ -28,6 +28,6 @@ def test_losing_one_reports_the_worst_single_loss():
 
 
 def test_place_for_depth_prefers_sites_that_see_both_targets():
-    chosen = place_for_depth(list(VIEW), TARGETS, count=3, sees=sees, k=3)
+    chosen = place_for_depth(list(VIEW), TARGETS, count=3, sees=sees, depth_goal=3)
     assert sorted(chosen) == ["a", "b", "e"]
     assert depth(chosen, TARGETS, sees) == 3

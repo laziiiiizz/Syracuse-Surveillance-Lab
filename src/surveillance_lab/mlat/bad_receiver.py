@@ -7,9 +7,13 @@ out the culprit makes the rest agree far better than leaving out anyone else. Se
 subsets the same way against multipath at ASDE-X sites.
 """
 
-from surveillance_lab.mlat.solver import locate, residual_rms_m
+from surveillance_lab.mlat.solver import (
+    MIN_LEAVE_ONE_OUT_RECEIVERS,
+    locate,
+    residual_rms_m,
+)
 
-MIN_RECEIVERS = 5
+MIN_RECEIVERS = MIN_LEAVE_ONE_OUT_RECEIVERS
 MIN_RESIDUAL_M = 100.0
 CLEAR_WINNER = 3.0
 

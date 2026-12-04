@@ -10,12 +10,15 @@ import math
 
 import numpy as np
 
-from surveillance_lab.mlat.solver import ecef
+from surveillance_lab.mlat.solver import MIN_FIX_RECEIVERS, ecef
+
+# Below this the receivers lie on one line as seen from the target, and HDOP has no finite value.
+SINGULAR_DET = 1e-12
 
 
 def hdop(target: tuple[float, float, float], receivers: list[tuple[float, float, float]]) -> float:
     """HDOP at `target` (lat, lon, alt) for `receivers`; inf with fewer than 3 or a degenerate layout."""
-    if len(receivers) < 3:
+    if len(receivers) < MIN_FIX_RECEIVERS:
         return math.inf
     lat, lon = math.radians(target[0]), math.radians(target[1])
     east = np.array([-math.sin(lon), math.cos(lon), 0.0])
@@ -29,7 +32,7 @@ def hdop(target: tuple[float, float, float], receivers: list[tuple[float, float,
     rows = [[(d - directions[0]) @ east, (d - directions[0]) @ north] for d in directions[1:]]
 
     normal = np.array(rows).T @ np.array(rows)
-    if abs(np.linalg.det(normal)) < 1e-12:
+    if abs(np.linalg.det(normal)) < SINGULAR_DET:
         return math.inf
     return float(math.sqrt(np.trace(np.linalg.inv(normal))))
 

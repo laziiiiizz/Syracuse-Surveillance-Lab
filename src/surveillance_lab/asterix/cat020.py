@@ -7,7 +7,13 @@ I020/220 target address (12). A record with any other item set is refused rather
 because the length of unknown items is not known here.
 """
 
-from surveillance_lab.asterix.octets import fspec, read_fspec, signed
+from surveillance_lab.asterix.octets import (
+    check_block_header,
+    data_block,
+    fspec,
+    read_fspec,
+    signed,
+)
 
 CATEGORY = 20
 LSB_DEG = 180 / 2**25
@@ -42,17 +48,12 @@ def encode_record(fix: dict) -> bytes:
 
 def encode_block(fixes: list[dict]) -> bytes:
     """One CAT020 data block: category, 2-octet length (header included), then the records."""
-    body = b"".join(encode_record(fix) for fix in fixes)
-    return bytes([CATEGORY]) + (3 + len(body)).to_bytes(2, "big") + body
+    return data_block(CATEGORY, b"".join(encode_record(fix) for fix in fixes))
 
 
 def decode_block(block: bytes) -> list[dict]:
     """Fixes from one CAT020 data block."""
-    if len(block) < 3 or block[0] != CATEGORY:
-        raise ValueError("not a CAT020 data block")
-    if int.from_bytes(block[1:3], "big") != len(block):
-        raise ValueError("data block length does not match LEN")
-    fixes, at = [], 3
+    fixes, at = [], check_block_header(block, CATEGORY)
     while at < len(block):
         frns, at = read_fspec(block, at)
         unknown = sorted(set(frns) - set(SUPPORTED))

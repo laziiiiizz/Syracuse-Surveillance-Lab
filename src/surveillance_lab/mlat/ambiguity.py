@@ -8,7 +8,12 @@ is unique.
 import numpy as np
 
 from surveillance_lab.integrity.kinematics import distance_m, moved
-from surveillance_lab.mlat.solver import locate, residual_rms_m, within_horizon
+from surveillance_lab.mlat.solver import (
+    MIN_FIX_RECEIVERS,
+    locate,
+    residual_rms_m,
+    within_horizon,
+)
 
 START_RINGS_M = (0.0, 50_000.0, 120_000.0)
 START_BEARINGS_DEG = tuple(range(0, 360, 45))
@@ -23,7 +28,7 @@ def unambiguous_fix(
     agree_m: float = AGREE_M,
 ) -> tuple[float, float] | None:
     """The fix if every solution found inside the horizon agrees within `agree_m`, else None."""
-    if len(receivers) < 3:
+    if len(receivers) < MIN_FIX_RECEIVERS:
         return None
     centre = (float(np.mean([r[0] for r in receivers])), float(np.mean([r[1] for r in receivers])))
     solutions = []

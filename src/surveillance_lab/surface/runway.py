@@ -71,8 +71,8 @@ def conflict(runway: Runway, aircraft: dict) -> tuple | None:
 
     `aircraft` maps a name to (lat, lon, height above the runway in metres).
     """
-    occupying = [name for name, (lat, lon, h) in aircraft.items() if on_runway(runway, lat, lon, h)]
-    arriving = [name for name, (lat, lon, h) in aircraft.items() if on_short_final(runway, lat, lon, h)]
+    occupying = [name for name, (lat, lon, height_m) in aircraft.items() if on_runway(runway, lat, lon, height_m)]
+    arriving = [name for name, (lat, lon, height_m) in aircraft.items() if on_short_final(runway, lat, lon, height_m)]
     for blocker in occupying:
         for arrival in arriving:
             if arrival != blocker:

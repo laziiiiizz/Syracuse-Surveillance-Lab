@@ -7,7 +7,13 @@ sweep on LocaRDS (AR-002): 500 m flags 1.2% of real claims and 96% of claims mov
 
 from statistics import median
 
-from surveillance_lab.mlat.solver import SPEED_OF_LIGHT, ecef, residual_rms_m
+from surveillance_lab.mlat.solver import (
+    MIN_FIX_RECEIVERS,
+    MIN_LEAVE_ONE_OUT_RECEIVERS,
+    SPEED_OF_LIGHT,
+    ecef,
+    residual_rms_m,
+)
 
 MAX_RESIDUAL_M = 500.0
 WHOLE_SECOND_TOLERANCE_S = 1e-3
@@ -49,11 +55,11 @@ def claim_fits_times(
     it fits once any single receiver is left out (LocaRDS: sensor timestamps exactly 1 s off).
     With 4, leaving one out keeps only 3 and lets moved claims pass, so it is not done.
     """
-    if len(receivers) < 3:
+    if len(receivers) < MIN_FIX_RECEIVERS:
         return None
     if residual_rms_m(claimed, receivers, times, altitude_m) <= max_residual_m:
         return True
-    if len(receivers) < 5:
+    if len(receivers) < MIN_LEAVE_ONE_OUT_RECEIVERS:
         return False
     return any(
         residual_rms_m(claimed, receivers[:i] + receivers[i + 1 :], times[:i] + times[i + 1 :], altitude_m) <= max_residual_m
