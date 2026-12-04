@@ -14,6 +14,9 @@ flowchart LR
     subgraph Integrity["ADS-B integrity guard (integrity/)"]
         K["kinematics.py<br/>jumps, sustained jumps, stale positions"]
         A["altitude.py<br/>climbs, sustained climbs, ceiling, neighbours"]
+        LB["look_back.py<br/>shared walk: trusted report, look-back, 10 s window"]
+        LB --> K
+        LB --> A
         CM["common_mode.py + health.py<br/>data-path events, feed health"]
         V["verdict.py<br/>Valid / Invalid / Unknown, track grade"]
         T["tickets.py<br/>technician tickets"]

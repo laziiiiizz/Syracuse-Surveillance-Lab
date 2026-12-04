@@ -27,7 +27,7 @@ trusted, and what would a multilateration network at KSYR need to check it indep
 | Sensors KSYR would need to name a bad receiver and survive losing one | 10-12 (terrain-aware siting) | AR-002 |
 | Austin 2023: runway alerts possible from the public feed | 0, because the feed has no Southwest report on the runway before the go-around | AR-003 |
 
-**How to check it yourself.** Clone, `uv sync`, `uv run pytest` (256 tests, synthetic data only).
+**How to check it yourself.** Clone, `uv sync`, `uv run pytest` (266 tests, synthetic data only).
 With the data downloaded (OpenSky login, LocaRDS from Zenodo), `uv run surveillance-lab reproduce`
 re-runs every script behind the report numbers and compares the output. `scripts/check_refs.py`
 confirms every cited source is in `docs/REFERENCES.md`.

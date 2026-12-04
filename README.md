@@ -66,10 +66,11 @@ Zero false alarms on 235 tracks does not prove the rate is zero; it shows it is 
 
 The tests are checked the same way: one operator at a time was changed in the source (`>` to `>=`,
 `+` to `-`, `and` to `or`, ...) and the test suite run against each change, one module at a time.
-423 of 525 such planted bugs make a test fail (80.6%, run of 3 December 2026 on the current code).
-Of the 102 left, 72 change a comparison only at one exact value (`>` to `>=`), 9 sit in tie-breaks
+422 of 505 such planted bugs make a test fail (83.6%, run of 3 December 2026 on the current code).
+Of the 83 left, 65 change a comparison only at one exact value (`>` to `>=`), 9 sit in tie-breaks
 (7 between look-back candidates on a track, 2 between equally good sensor sites), 4 change fixed box and
-runway coordinates that the real-data `reproduce` run checks, and 17 are not yet covered.
+runway coordinates that the real-data `reproduce` run checks, 4 cannot change any result (a symmetric
+search range, a guard that can never be reached), and 1 only changes how finely terrain is sampled.
 
 The main finding: near KSYR only 0-6% of reports below 2 km reach the 4+ receivers a
 multilateration fix needs, and only receive times (not who heard a report) can check where an
