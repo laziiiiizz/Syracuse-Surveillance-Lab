@@ -33,6 +33,9 @@ def run_script(script: Path, args: list[str]) -> int:
     try:
         runpy.run_path(str(script), run_name="__main__")
     except SystemExit as stop:
+        # Same rule as the interpreter: no code is success, a message is failure.
+        if stop.code is None:
+            return 0
         return stop.code if isinstance(stop.code, int) else 1
     finally:
         sys.argv = saved
@@ -40,6 +43,7 @@ def run_script(script: Path, args: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None, runner=run_script) -> int:
+    """Parse the subcommand and its hours, run the matching script, return its exit code."""
     parser = argparse.ArgumentParser(prog="surveillance-lab", description="One command for the analysis scripts.")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, (_, text) in COMMANDS.items():

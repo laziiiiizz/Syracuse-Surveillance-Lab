@@ -41,6 +41,7 @@ def encode_record(fix: dict) -> bytes:
 
 
 def encode_block(fixes: list[dict]) -> bytes:
+    """One CAT020 data block: category, 2-octet length (header included), then the records."""
     body = b"".join(encode_record(fix) for fix in fixes)
     return bytes([CATEGORY]) + (3 + len(body)).to_bytes(2, "big") + body
 

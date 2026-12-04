@@ -26,11 +26,11 @@ def find_bad_receiver(receivers, times, altitude_m: float, start, min_residual_m
     fix = locate(receivers, times, altitude_m, start)
     if fix is None or residual_rms_m(fix, receivers, times, altitude_m) <= min_residual_m:
         return None
-    left_out = []
+    residual_without = []
     for i in range(len(receivers)):
         others, other_times = receivers[:i] + receivers[i + 1 :], times[:i] + times[i + 1 :]
         refit = locate(others, other_times, altitude_m, start)
-        left_out.append(float("inf") if refit is None else residual_rms_m(refit, others, other_times, altitude_m))
-    best = min(range(len(left_out)), key=left_out.__getitem__)
-    runner_up = min(value for i, value in enumerate(left_out) if i != best)
-    return best if left_out[best] * CLEAR_WINNER <= runner_up else None
+        residual_without.append(float("inf") if refit is None else residual_rms_m(refit, others, other_times, altitude_m))
+    best = residual_without.index(min(residual_without))
+    runner_up = min(value for index, value in enumerate(residual_without) if index != best)
+    return best if residual_without[best] * CLEAR_WINNER <= runner_up else None

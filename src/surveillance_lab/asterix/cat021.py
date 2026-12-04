@@ -61,6 +61,7 @@ def encode_record(report: dict) -> bytes:
 
 
 def encode_block(reports: list[dict]) -> bytes:
+    """One CAT021 data block: category, 2-octet length (header included), then the records."""
     body = b"".join(encode_record(report) for report in reports)
     return bytes([CATEGORY]) + (3 + len(body)).to_bytes(2, "big") + body
 

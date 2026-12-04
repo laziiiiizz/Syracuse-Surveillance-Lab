@@ -28,23 +28,24 @@ def outage_seconds(rows, min_aircraft: int = MIN_AIRCRAFT, silent_after_s: float
     not heard for more than 2 s. A second with no rows at all, after a second with enough traffic,
     is a blackout and counts too.
     """
-    by_second = defaultdict(list)
+    # For each second, one True/False per tracked aircraft: has it gone silent?
+    silent_flags_by_second = defaultdict(list)
     for time, _, last_contact in rows:
         age = time - last_contact
         if age <= TRACKED_WITHIN_S:
-            by_second[int(time)].append(age > silent_after_s)
-    if not by_second:
+            silent_flags_by_second[int(time)].append(age > silent_after_s)
+    if not silent_flags_by_second:
         return []
     outage = []
     traffic_before = False
-    for second in range(min(by_second), max(by_second) + 1):
-        silent = by_second.get(second)
-        if silent is None:
+    for second in range(min(silent_flags_by_second), max(silent_flags_by_second) + 1):
+        silent_flags = silent_flags_by_second.get(second)
+        if silent_flags is None:
             if traffic_before:
                 outage.append(second)
             continue
-        traffic_before = len(silent) >= min_aircraft
-        if traffic_before and sum(silent) >= share * len(silent):
+        traffic_before = len(silent_flags) >= min_aircraft
+        if traffic_before and sum(silent_flags) >= share * len(silent_flags):
             outage.append(second)
     return outage
 

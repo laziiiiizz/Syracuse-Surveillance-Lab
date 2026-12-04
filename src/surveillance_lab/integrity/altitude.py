@@ -6,6 +6,8 @@ is judged against its neighbours, not a fixed limit (approach: USPTO 11867796, d
 
 from statistics import median
 
+from surveillance_lab.integrity.look_back import look_back_flags, window_pairs
+
 BAND_M = 1_500.0
 MIN_NEIGHBOURS = 5
 SPREAD_FACTOR = 5.0
@@ -17,7 +19,6 @@ MAD_TO_SIGMA = 1.4826
 # reported civil figures (docs/REFERENCES.md). Barometric altitude moves in 25 ft (7.62 m) steps.
 MAX_VERTICAL_MPS = 61.0
 ALTITUDE_STEP_M = 7.62
-ACCEPT_AFTER_FLAGS = 3
 # The per-report allowance of two altitude codes is worth 15.24 m / dt: at two reports a second the
 # climb check alone lets 91 m/s through. Over 10 s the same allowance adds only 1.5 m/s.
 SUSTAINED_WINDOW_S = 10.0
@@ -27,6 +28,7 @@ MAX_ALTITUDE_M = 18_288.0
 
 
 def above_ceiling(altitude_m: float, ceiling_m: float = MAX_ALTITUDE_M) -> bool:
+    """True if a reported altitude is higher than any certified aircraft can fly."""
     return altitude_m > ceiling_m
 
 
@@ -40,45 +42,19 @@ def implausible_climbs(track: list[tuple[float, float]], max_rate_mps: float = M
     """
 
     def plausible(a, b) -> bool:
-        return abs(b[1] - a[1]) <= max_rate_mps * (b[0] - a[0]) + 2 * ALTITUDE_STEP_M
+        (a_time, a_altitude), (b_time, b_altitude) = a, b
+        return abs(b_altitude - a_altitude) <= max_rate_mps * (b_time - a_time) + 2 * ALTITUDE_STEP_M
 
     def off_line(a, middle, b) -> float:
-        expected = a[1] + (b[1] - a[1]) * (middle[0] - a[0]) / (b[0] - a[0])
-        return abs(middle[1] - expected)
+        (a_time, a_altitude), (mid_time, mid_altitude), (b_time, b_altitude) = a, middle, b
+        expected = a_altitude + (b_altitude - a_altitude) * (mid_time - a_time) / (b_time - a_time)
+        return abs(mid_altitude - expected)
 
     def flag(a, b) -> dict:
-        return {"time": b[0], "altitude_m": b[1], "rate_mps": abs(b[1] - a[1]) / (b[0] - a[0])}
+        (a_time, a_altitude), (b_time, b_altitude) = a, b
+        return {"time": b_time, "altitude_m": b_altitude, "rate_mps": abs(b_altitude - a_altitude) / (b_time - a_time)}
 
-    flags = []
-    trusted = before = pending = None
-    in_a_row = 0
-    for report in sorted(track):
-        if trusted is None:
-            trusted = report
-            continue
-        if pending is not None:
-            earlier, suspect, candidate = pending
-            pending = None
-            if report[0] > candidate[0] and plausible(candidate, report) and off_line(earlier, suspect, report) > off_line(earlier, candidate, report):
-                flags.append(flag(earlier, suspect))
-                before, trusted = earlier, candidate
-            else:
-                flags.append(flag(suspect, candidate))
-                in_a_row = 1
-        if report[0] <= trusted[0]:
-            continue
-        if plausible(trusted, report):
-            before, trusted, in_a_row = trusted, report, 0
-        elif in_a_row == 0 and before is not None and plausible(before, report):
-            pending = (before, trusted, report)
-        else:
-            flags.append(flag(trusted, report))
-            in_a_row += 1
-            if in_a_row >= ACCEPT_AFTER_FLAGS:
-                before, trusted, in_a_row = trusted, report, 0
-    if pending is not None:
-        flags.append(flag(pending[1], pending[2]))
-    return sorted(flags, key=lambda row: row["time"])
+    return look_back_flags(track, plausible, off_line, flag)
 
 
 def fresh_readings(readings: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
@@ -108,14 +84,10 @@ def sustained_climbs(
     spikes = {flag["time"] for flag in implausible_climbs(track, max_rate_mps)}
     reports = sorted({report[0]: report for report in track if report[0] not in spikes}.values())
     flags = []
-    start = 0
-    for report in reports:
-        while start + 1 < len(reports) and report[0] - reports[start + 1][0] >= window_s:
-            start += 1
-        earlier = reports[start]
-        dt = report[0] - earlier[0]
-        if dt >= window_s and abs(report[1] - earlier[1]) > max_rate_mps * dt + 2 * ALTITUDE_STEP_M:
-            flags.append({"time": report[0], "altitude_m": report[1], "rate_mps": abs(report[1] - earlier[1]) / dt})
+    for (_, earlier_altitude), (time, altitude), dt in window_pairs(reports, window_s):
+        change = abs(altitude - earlier_altitude)
+        if change > max_rate_mps * dt + 2 * ALTITUDE_STEP_M:
+            flags.append({"time": time, "altitude_m": altitude, "rate_mps": change / dt})
     return flags
 
 

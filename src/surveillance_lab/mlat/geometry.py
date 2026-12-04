@@ -35,6 +35,7 @@ def hdop(target: tuple[float, float, float], receivers: list[tuple[float, float,
 
 
 def mean_hdop(receivers, targets) -> float:
+    """Mean HDOP over `targets`; inf if any target cannot be fixed."""
     values = [hdop(target, receivers) for target in targets]
     return math.inf if any(math.isinf(v) for v in values) else float(np.mean(values))
 
@@ -76,6 +77,9 @@ def greedy_placement(candidates, targets, count: int, sees=None) -> list:
                 continue
             trial = chosen[:index] + [site] + chosen[index + 1 :]
             value = score(trial)
-            if value[0] < best[0] or (value[0] == best[0] and value[1] < best[1] - 1e-9):
+            missed, mean = value
+            best_missed, best_mean = best
+            # Fewer unseen targets wins; on a tie, a clearly lower mean HDOP (not float noise).
+            if missed < best_missed or (missed == best_missed and mean < best_mean - 1e-9):
                 chosen, best, improved = trial, value, True
     return chosen

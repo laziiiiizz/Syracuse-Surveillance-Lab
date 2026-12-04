@@ -10,6 +10,7 @@ MAX_AGE_S = 10.0
 
 
 def is_fresh(row_time: float, last_contact: float | None, last_position: float | None) -> bool:
+    """True if the last message and the last position are both at most MAX_AGE_S old; missing is stale."""
     for stamp in (last_contact, last_position):
         if stamp is None or (isinstance(stamp, float) and math.isnan(stamp)):
             return False

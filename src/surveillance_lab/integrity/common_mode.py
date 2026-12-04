@@ -15,8 +15,8 @@ def split_common_mode(
     window_s: float = WINDOW_S,
 ) -> tuple[list[tuple[str, float]], list[tuple[str, float]]]:
     """(flags kept against the aircraft, flags blamed on the data path) from (icao24, time) flags."""
-    aircraft, common = [], []
-    for icao, time in flags:
-        nearby = {other for other, t in flags if abs(t - time) <= window_s}
-        (common if len(nearby) >= min_aircraft else aircraft).append((icao, time))
-    return aircraft, common
+    kept, data_path = [], []
+    for icao24, time in flags:
+        nearby = {other for other, other_time in flags if abs(other_time - time) <= window_s}
+        (data_path if len(nearby) >= min_aircraft else kept).append((icao24, time))
+    return kept, data_path

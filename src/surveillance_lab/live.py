@@ -16,23 +16,26 @@ from surveillance_lab.opensky import Box
 STATES_URL = "https://opensky-network.org/api/states/all"
 TIMEOUT_S = 20
 
+# Positions in a state vector, from the OpenSky REST API documentation.
+ICAO24, CALLSIGN, TIME_POSITION, LAST_CONTACT, LONGITUDE, LATITUDE, BARO_ALTITUDE, ON_GROUND = 0, 1, 3, 4, 5, 6, 7, 8
+
 
 def parse_states(payload: dict, fresh_only: bool = False) -> list[dict]:
     """Reports with a position from a /states/all response; fresh_only drops ones not heard recently."""
     reports = []
     for state in payload.get("states") or []:
-        if state[3] is None or state[5] is None or state[6] is None:
+        if state[TIME_POSITION] is None or state[LONGITUDE] is None or state[LATITUDE] is None:
             continue
-        if fresh_only and not is_fresh(payload["time"], state[4], state[3]):
+        if fresh_only and not is_fresh(payload["time"], state[LAST_CONTACT], state[TIME_POSITION]):
             continue
         reports.append({
-            "icao24": state[0],
-            "callsign": (state[1] or "").strip(),
-            "time": state[3],
-            "lat": state[6],
-            "lon": state[5],
-            "baro_m": state[7],
-            "on_ground": state[8],
+            "icao24": state[ICAO24],
+            "callsign": (state[CALLSIGN] or "").strip(),
+            "time": state[TIME_POSITION],
+            "lat": state[LATITUDE],
+            "lon": state[LONGITUDE],
+            "baro_m": state[BARO_ALTITUDE],
+            "on_ground": state[ON_GROUND],
         })
     return reports
 
@@ -57,6 +60,7 @@ class Tracker:
         self.reported: set[tuple[str, float]] = set()
 
     def update(self, reports: list[dict]) -> list[dict]:
+        """Add new reports to each aircraft's history; return jumps not reported before."""
         new_jumps = []
         for report in reports:
             history = self.tracks.setdefault(report["icao24"], {})

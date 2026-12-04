@@ -159,3 +159,14 @@ def test_offset_typical_of_another_band_is_still_an_outlier_in_its_own():
     low = fleet({f"l{i}": 50.0 + (i % 5) * 10 for i in range(8)}, baro_m=2_000.0)
     odd = fleet({"odd": 60.0}, baro_m=11_000.0)
     assert [row["icao24"] for row in offset_outliers({**high, **low, **odd})] == ["odd"]
+
+
+def test_sustained_climb_late_in_a_long_track_is_judged_over_the_last_window():
+    # 60 s level, then 15 s climbing at 70 m/s, two reports a second: each step is legal on its own.
+    t0 = 1795200000.0
+    level = [(t0 + i * 0.5, 3_000.0) for i in range(120)]
+    climb = [(t0 + 59.5 + j * 0.5, 3_000.0 + j * 35.0) for j in range(1, 31)]
+    track = level + climb
+    assert implausible_climbs(track) == []
+    flags = sustained_climbs(track)
+    assert flags and all(flag["time"] > t0 + 59.5 for flag in flags)

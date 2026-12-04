@@ -23,6 +23,7 @@ class Dem:
     step_deg: float
 
     def elevation(self, lat: float, lon: float) -> float:
+        """Ground height in metres of the grid cell that holds (lat, lon)."""
         row = int((self.lat_top - lat) / self.step_deg)
         col = int((lon - self.lon_left) / self.step_deg)
         if not (0 <= row < self.grid.shape[0] and 0 <= col < self.grid.shape[1]):

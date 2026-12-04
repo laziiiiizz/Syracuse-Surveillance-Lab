@@ -2,14 +2,13 @@
 
 import math
 
+from surveillance_lab.integrity.look_back import look_back_flags, window_pairs
+
 # Fastest reported airliner ground speed: ~369 m/s (BA, Feb 2020). See docs/REFERENCES.md.
 MAX_GROUND_SPEED_MPS = 400.0
 
 # 14 CFR 91.227: ADS-B position accuracy better than 0.05 NM (92.6 m), 95%.
 POSITION_ERROR_M = 92.6
-
-# Flags in a row before the track is taken to have really moved.
-ACCEPT_AFTER_FLAGS = 3
 
 EARTH_RADIUS_M = 6_371_000.0
 
@@ -50,50 +49,22 @@ def implausible_jumps(
     """
 
     def plausible(a, b) -> bool:
-        gap = b[0] - a[0]
-        return distance_m(a[1], a[2], b[1], b[2]) <= max_speed_mps * gap + 2 * position_error_m
+        (a_time, a_lat, a_lon), (b_time, b_lat, b_lon) = a, b
+        return distance_m(a_lat, a_lon, b_lat, b_lon) <= max_speed_mps * (b_time - a_time) + 2 * position_error_m
 
     def off_line(a, middle, b) -> float:
-        # How far `middle` sits from where a straight, steady track from a to b would put it.
-        share = (middle[0] - a[0]) / (b[0] - a[0])
-        expected_lat = a[1] + (b[1] - a[1]) * share
-        expected_lon = a[2] + (b[2] - a[2]) * share
-        return distance_m(middle[1], middle[2], expected_lat, expected_lon)
+        (a_time, a_lat, a_lon), (mid_time, mid_lat, mid_lon), (b_time, b_lat, b_lon) = a, middle, b
+        share = (mid_time - a_time) / (b_time - a_time)
+        expected_lat = a_lat + (b_lat - a_lat) * share
+        expected_lon = a_lon + (b_lon - a_lon) * share
+        return distance_m(mid_lat, mid_lon, expected_lat, expected_lon)
 
     def jump(a, b) -> dict:
-        return {"time": b[0], "lat": b[1], "lon": b[2], "speed_mps": distance_m(a[1], a[2], b[1], b[2]) / (b[0] - a[0])}
+        (a_time, a_lat, a_lon), (b_time, b_lat, b_lon) = a, b
+        speed = distance_m(a_lat, a_lon, b_lat, b_lon) / (b_time - a_time)
+        return {"time": b_time, "lat": b_lat, "lon": b_lon, "speed_mps": speed}
 
-    jumps = []
-    trusted = before = pending = None
-    flags_in_a_row = 0
-    for report in sorted(track):
-        if trusted is None:
-            trusted = report
-            continue
-        if pending is not None:
-            earlier, suspect, candidate = pending
-            pending = None
-            if report[0] > candidate[0] and plausible(candidate, report) and off_line(earlier, suspect, report) > off_line(earlier, candidate, report):
-                jumps.append(jump(earlier, suspect))
-                before, trusted = earlier, candidate
-            else:
-                jumps.append(jump(suspect, candidate))
-                flags_in_a_row = 1
-        if report[0] <= trusted[0]:
-            continue
-
-        if plausible(trusted, report):
-            before, trusted, flags_in_a_row = trusted, report, 0
-        elif flags_in_a_row == 0 and before is not None and plausible(before, report):
-            pending = (before, trusted, report)
-        else:
-            jumps.append(jump(trusted, report))
-            flags_in_a_row += 1
-            if flags_in_a_row >= ACCEPT_AFTER_FLAGS:
-                before, trusted, flags_in_a_row = trusted, report, 0
-    if pending is not None:
-        jumps.append(jump(pending[1], pending[2]))
-    return sorted(jumps, key=lambda row: row["time"])
+    return look_back_flags(track, plausible, off_line, jump)
 
 
 def sustained_jumps(
@@ -111,17 +82,10 @@ def sustained_jumps(
     bad = {jump["time"] for jump in implausible_jumps(track, max_speed_mps, position_error_m)}
     reports = sorted({report[0]: report for report in track if report[0] not in bad}.values())
     flags = []
-    start = 0
-    for report in reports:
-        while start + 1 < len(reports) and report[0] - reports[start + 1][0] >= window_s:
-            start += 1
-        earlier = reports[start]
-        dt = report[0] - earlier[0]
-        if dt < window_s:
-            continue
-        distance = distance_m(earlier[1], earlier[2], report[1], report[2])
+    for (_, earlier_lat, earlier_lon), (time, lat, lon), dt in window_pairs(reports, window_s):
+        distance = distance_m(earlier_lat, earlier_lon, lat, lon)
         if distance > max_speed_mps * dt + 2 * position_error_m:
-            flags.append({"time": report[0], "lat": report[1], "lon": report[2], "speed_mps": distance / dt})
+            flags.append({"time": time, "lat": lat, "lon": lon, "speed_mps": distance / dt})
     return flags
 
 

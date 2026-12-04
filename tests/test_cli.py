@@ -106,3 +106,13 @@ def test_hour_runs_end_to_end_on_a_planted_hour(tmp_path, monkeypatch, capsys):
     assert "180 position reports from 3 aircraft" in shown
     assert "Invalid: c3 at 4070908830.0 failed jump (3 receivers)" in shown
     assert (tmp_path / "verdicts_ksyr_20990101T00.csv").exists()
+
+
+def test_script_that_calls_a_bare_exit_reports_success(tmp_path):
+    # sys.exit() with no argument means success, as Python itself treats it; a message means failure.
+    quiet = tmp_path / "quiet.py"
+    quiet.write_text("import sys\nsys.exit()\n", encoding="utf-8")
+    loud = tmp_path / "loud.py"
+    loud.write_text("import sys\nsys.exit('no cached hour')\n", encoding="utf-8")
+    assert run_script(quiet, []) == 0
+    assert run_script(loud, []) == 1

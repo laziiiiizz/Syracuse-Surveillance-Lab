@@ -13,6 +13,7 @@ MIN_CELL_REPORTS = 5
 
 
 def cell_of(lat: float, lon: float, altitude_m: float) -> tuple[int, int, int]:
+    """Grid cell (latitude index, longitude index, altitude band index) that holds a position."""
     return (
         math.floor(lat / CELL_DEG),
         math.floor(lon / CELL_DEG),
@@ -33,9 +34,10 @@ def learn_footprints(reports) -> dict[int, dict]:
 
 
 def _knows_nearby(entry: dict, cell: tuple[int, int, int], margin_cells: int) -> bool:
-    lat, lon, band = cell
+    """True if the receiver has heard any cell within `margin_cells` of `cell` in the same band."""
+    lat_cell, lon_cell, band = cell
     steps = range(-margin_cells, margin_cells + 1)
-    return any((lat + i, lon + j, band) in entry["cells"] for i in steps for j in steps)
+    return any((lat_cell + d_lat, lon_cell + d_lon, band) in entry["cells"] for d_lat in steps for d_lon in steps)
 
 
 def outside_footprint(report, footprints: dict[int, dict], min_receivers: int = 1, margin_cells: int = 0) -> bool | None:

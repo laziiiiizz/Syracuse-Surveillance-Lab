@@ -1,6 +1,10 @@
 import math
 
+import numpy as np
+import pytest
+
 from surveillance_lab.mlat.geometry import greedy_placement, hdop, placement_score
+from surveillance_lab.mlat.solver import ecef
 
 TARGET = (43.111, -76.106, 130.0)
 SQUARE = [(43.13, -76.13, 130.0), (43.13, -76.08, 130.0), (43.09, -76.08, 130.0), (43.09, -76.13, 130.0)]
@@ -51,3 +55,17 @@ def test_placement_avoids_a_site_hidden_by_terrain():
 
     chosen = greedy_placement(candidates, [TARGET], count=4, sees=sees)
     assert hidden not in chosen and replacement in chosen
+
+
+def test_hdop_matches_a_local_east_north_frame_built_by_finite_differences():
+    # East and north come from moving the target a little in longitude and latitude, not from the
+    # closed-form vectors in hdop, so a wrong axis in hdop changes the answer.
+    lat, lon, alt = TARGET
+    here = np.array(ecef(lat, lon, alt))
+    east = np.array(ecef(lat, lon + 1e-6, alt)) - here
+    north = np.array(ecef(lat + 1e-6, lon, alt)) - here
+    east, north = east / np.linalg.norm(east), north / np.linalg.norm(north)
+    directions = [(np.array(ecef(*r)) - here) / np.linalg.norm(np.array(ecef(*r)) - here) for r in SQUARE]
+    rows = np.array([[(d - directions[0]) @ east, (d - directions[0]) @ north] for d in directions[1:]])
+    expected = math.sqrt(np.trace(np.linalg.inv(rows.T @ rows)))
+    assert hdop(TARGET, SQUARE) == pytest.approx(expected, rel=1e-4)

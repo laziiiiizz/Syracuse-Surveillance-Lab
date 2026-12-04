@@ -41,3 +41,10 @@ def test_end_heard_by_few_receivers_is_a_coverage_gap():
     # Real case: 35 of 50 first ends in 7 wide hours were 3-4.5 km tracks heard by 0-1 receivers.
     track = straight(600, 43.0, -76.0, 4_000, 60, receivers=1)
     assert unexplained_track_ends(track, BOX, WINDOW) == []
+
+
+def test_track_spanning_the_whole_hour_has_no_unexplained_end():
+    # Judged on the last report (at the hour's end), not on any other report of the segment.
+    start = 1795197600.0
+    track = straight(start + 5, 43.0, -76.0, 10_000, 3_595, lat_step=0.0001)
+    assert unexplained_track_ends(track, BOX, (start, start + 3600)) == []

@@ -213,3 +213,40 @@ def test_sustained_jump_allows_two_position_errors_over_the_window():
     assert implausible_jumps(steady(422.0)) == []
     assert sustained_jumps(steady(415.0)) == []
     assert [f["time"] for f in sustained_jumps(steady(422.0))] == [1_010.0]
+
+
+T0 = 1795200000.0
+
+
+def test_stale_position_allows_position_error_on_the_skip():
+    # Skipping the flagged report covers 4,100 m in 10 s: over top speed alone, inside it plus error.
+    previous, flagged, following = track_point(T0, 0), track_point(T0 + 9, 100), track_point(T0 + 10, 4_100)
+    assert stale_position(previous, flagged, following) is True
+
+
+def test_report_whose_step_out_is_within_error_is_not_stale():
+    # 500 m in 1 s is legal once two position errors are allowed, so nothing points to an old position.
+    previous, flagged, following = track_point(T0, 0), track_point(T0 + 9, 1_000), track_point(T0 + 10, 1_500)
+    assert stale_position(previous, flagged, following) is False
+
+
+def test_stale_position_with_a_repeated_time_is_not_judged():
+    previous, flagged, following = track_point(T0, 0), track_point(T0, 100), track_point(T0 + 1, 5_000)
+    assert stale_position(previous, flagged, following) is False
+
+
+def test_sustained_jump_late_in_a_long_track_is_judged_over_the_last_window():
+    # 60 s at 200 m/s, then 15 s at 600 m/s, two reports a second: each step is legal on its own.
+    slow = [track_point(T0 + i * 0.5, i * 100) for i in range(120)]
+    fast = [track_point(T0 + 59.5 + j * 0.5, 11_900 + j * 300) for j in range(1, 31)]
+    track = slow + fast
+    assert implausible_jumps(track) == []
+    flags = sustained_jumps(track)
+    assert flags and all(flag["time"] > T0 + 59.5 for flag in flags)
+
+
+def test_stale_position_at_two_reports_a_second():
+    # Skip of 0.5 s: 380 m is legal with error; reaching the flagged spot at 250 m/s is slower than
+    # the 760 m/s the skip implies, so the report is an old position, as at 1 Hz.
+    previous, flagged, following = track_point(T0, 0), track_point(T0 + 0.4, 100), track_point(T0 + 0.5, 380)
+    assert stale_position(previous, flagged, following) is True
