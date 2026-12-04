@@ -23,7 +23,7 @@ flowchart LR
         S["solver.py<br/>TDOA fix on WGS-84"]
         VC["verification.py + persistence.py<br/>claim vs receive times, track alarm"]
         BR["bad_receiver.py + clock_health.py<br/>leave-one-out, clock faults"]
-        G["geometry.py + terrain.py + resilience.py + sync.py<br/>siting, line of sight, sensor loss, reference transmitters"]
+        G["geometry.py + resilience.py + sync.py,<br/>../terrain.py (package root)<br/>siting, line of sight, sensor loss, reference transmitters"]
     end
 
     subgraph Outputs["Outputs"]

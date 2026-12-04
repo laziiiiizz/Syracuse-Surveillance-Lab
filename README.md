@@ -65,9 +65,11 @@ How sure these numbers are (95% Wilson intervals on the counts above):
 Zero false alarms on 235 tracks does not prove the rate is zero; it shows it is below about 1.6%.
 
 The tests are checked the same way: one operator at a time was changed in the source (`>` to `>=`,
-`+` to `-`, `and` to `or`, ...) and the test suite run against each change. 300 of 377 such planted
-bugs make a test fail (run of 24 November 2026, before the CAT021 verdict item and `mlat/locards.py` were added). Most of the rest change a comparison only at one exact value or sit in
-tie-break branches where no realistic track can tell the versions apart.
+`+` to `-`, `and` to `or`, ...) and the test suite run against each change, one module at a time.
+423 of 525 such planted bugs make a test fail (80.6%, run of 3 December 2026 on the current code).
+Of the 102 left, 72 change a comparison only at one exact value (`>` to `>=`), 9 sit in tie-breaks
+(7 between look-back candidates on a track, 2 between equally good sensor sites), 4 change fixed box and
+runway coordinates that the real-data `reproduce` run checks, and 17 are not yet covered.
 
 The main finding: near KSYR only 0-6% of reports below 2 km reach the 4+ receivers a
 multilateration fix needs, and only receive times (not who heard a report) can check where an
